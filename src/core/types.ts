@@ -129,7 +129,7 @@ export interface PendingItem { state: string; program: string; rule: string; own
 export interface RuleInfo { path: string; type: string; per: string | null; owner: string; hasDefault: boolean; dated: boolean; floor: boolean; keyed: string[] }
 
 export interface CheckOptions {
-  /** 'policy' (default): set and constructor values need a source. 'all': every set value. 'none'. */
+  /** 'policy': sets, constructors, and dated/keyed/floor rules. 'all': all explicit non-pending values. 'none': no requirement. */
   requireSource?: 'policy' | 'all' | 'none';
   /** Engine parts that read a rule, keyed by rule path. Used in the "new kind of rule" error. */
   engineMap?: Record<string, string[]>;

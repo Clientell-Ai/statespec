@@ -94,13 +94,14 @@ function rtComp(d: any, name: string, path: string, object: string): Comp {
 }
 
 /** Turn metadata files into components. Files that are not metadata are ignored. Broken XML goes to `skipped`. */
-export function buildComponents(files: { path: string; content: string }[]): { comps: Comp[]; skipped: Skipped[]; ignored: number } {
+export function buildComponents(files: { path: string; content: string | null }[]): { comps: Comp[]; skipped: Skipped[]; ignored: number } {
   const comps: Comp[] = []; const skipped: Skipped[] = []; let ignored = 0;
   const sorted = [...files].sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
   for (const f of sorted) {
     const path = f.path.replace(/\\/g, '/');
     const cl = classify(path);
     if (!cl) { ignored++; continue; }
+    if (f.content === null) { skipped.push({ path, reason: 'File content not supplied' }); continue; }
     const object = objectFromPath(path);
     try {
       if (cl.kind === 'apex') {

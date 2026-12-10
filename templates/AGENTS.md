@@ -10,7 +10,7 @@
 ## When you change the engine
 4. No state code or state name in any API name, label, flow decision or Apex literal.
 5. Read state rules only through RuleService (Apex or invocable action) or the
-   object's single before-save Get Records on State_Program_Rule__mdt.
+   object's one before-save flow querying State_Program_Rule__mdt.
 6. One entry point per object: one trigger, or one record-triggered flow per context.
    Add a subflow or a handler method, never a second trigger flow.
 7. Every Apex query and DML is bulk-safe. No SOQL or DML inside loops.
@@ -22,3 +22,6 @@
 11. Run statespec check, sf code-analyzer run, and the tests for every touched rule.
 12. In the PR, list every rule touched and the source document for each change.
 13. If you cannot tell whether something is state-specific, ask. Do not guess.
+14. Never put production data, PHI, or patient or caregiver records in specs,
+    test data, prompts or fixtures. Use synthetic data. Partial and Full
+    sandboxes copy production records and hold PHI.

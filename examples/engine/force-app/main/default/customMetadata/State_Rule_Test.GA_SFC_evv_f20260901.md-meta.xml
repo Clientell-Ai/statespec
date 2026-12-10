@@ -15,8 +15,12 @@
         <value xsi:type="xsd:string">evv</value>
     </values>
     <values>
+        <field>On_Date__c</field>
+        <value xsi:type="xsd:date">2026-09-01</value>
+    </values>
+    <values>
         <field>Expected_Value__c</field>
-        <value xsi:type="xsd:string">{&quot;kind&quot;:&quot;not_required&quot;,&quot;reason&quot;:&quot;live_in&quot;}</value>
+        <value xsi:type="xsd:string">{&quot;kind&quot;:&quot;required&quot;,&quot;existing_and_change_of_ownership_by&quot;:&quot;2027-09-01&quot;,&quot;new_applications_from&quot;:&quot;2027-03-31&quot;}</value>
     </values>
     <values>
         <field>Expect_Pending__c</field>

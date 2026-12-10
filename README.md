@@ -20,11 +20,13 @@ npx statespec plan specs/states/GA.spec --out force-app/main/default
 
 Needs Node 18 or later. No account, no org login, no runtime dependencies.
 
+Until the npm package is published, run the CLI from a clone: `npm install && npm run build && node dist/cli.mjs ...`.
+
 ## The problem
 
 Most multi-state orgs launch a state by copying the last one. Each state gets its own record type, layout, intake flow and validation rules. A rule that is the same everywhere then lives in eight places. When it changes, someone edits eight flows and misses one. AI coding tools make each copy in minutes, and review does not get faster.
 
-statespec splits the two things apart. What differs by state goes into a typed file. How the platform works goes into an engine you build once. A new state then adds a file of rules and test data. It adds no flows, no Apex classes and no fields.
+statespec splits the two things apart. What differs by state goes into a typed file. How the platform works goes into an engine you build once. A new state in a supported program adds rules and test data without copying flows, Apex classes or fields. State-specific org setup can still be needed.
 
 ## The language in one example
 
@@ -38,6 +40,7 @@ type Vendor   = Sandata | HHAeXchange | Tellus | CareBridge | LaSRS
 type EvvModel = open(aggregator: Aggregator)
               | state_vendor(vendor: Vendor, alternates_allowed: Bool)
               | payer_split(ffs: Vendor, managed_care: Vendor)
+              | required(existing_and_change_of_ownership_by: Text, new_applications_from: Text)
               | not_required(reason: live_in | daily_rate)
 
 rule caregiver.paid_relations : set<Relation>  owner compliance
@@ -56,18 +59,20 @@ state GA "Georgia" extends base.home_care
 program SFC "Structured Family Caregiving"
   caregiver.paid_relations = {parent, child, sibling, grandchild, other_relative}
       source doc("GA-SFC-program-rules")
-  evv = not_required(reason: live_in)
-      source doc("GA-DCH-EVV-FAQ")   watch doc("GA-DCH-notice-2026-04") owner integrations
+  evv = required(existing_and_change_of_ownership_by: "2027-09-01", new_applications_from: "2027-03-31") from 2026-09-01
+      source doc("GA-DCH-EDWP-PSS-2026-10-01-1417.2.15.3")
   billing.rate[payer: medicaid_ffs] = 110.39 per day   from 2026-01-01
       source doc("GA-SFC-rate-notice")
   billing.caregiver_share >= 60%
       source doc("GA-SFC-program-rules")
 ```
 
+Georgia's SFC provider policy took effect on 1 September 2026 and requires electronic visit verification. Existing and change-of-ownership providers must comply by 1 September 2027. New providers applying on or after 31 March 2027 must comply at application. Source: Georgia DCH EDWP (CCSP and SOURCE) Personal Support Services manual, version 1 October 2026, sections 1417.2.15 and 1417.2.15.3. The April 2026 announcement was a proposal. These dates describe provider policy, not when claims might be denied.
+
 Seven rules govern the language:
 
-1. Every value has a type. `billing.rate = "110"` fails. `state_vendor(Netsmart)` fails.
-2. Every value has a source and an owner. A value with no source cannot deploy.
+1. Every value has a type. `billing.rate = "110"` fails, as does a vendor outside the base's allowed list.
+2. Rules have owners. By default (`requireSource: "policy"`), explicit non-pending sets, members with fields and values of dated, keyed or floor rules need a source; other values can pass without one. `"all"` requires a source for every explicit non-pending value. `"none"` never requires a source. Defaults and `pending` values do not need one in any mode.
 3. Sets are written out in full. There is no "everyone except", so a member added to the base never reaches a state by accident.
 4. A state sets values. It cannot invent a kind of rule. New kinds go into the base as an engine change.
 5. `pending` is a real value. It blocks the deploy for the dates it covers and names its owner.
@@ -91,7 +96,7 @@ LA.spec:11:54  evv = state_vendor(LaSRS, alternates_allowed: yes, attestation: r
   This is a new kind of rule. A state file cannot add it.
 
   Next    open an engine change "evv.attestation" (owner: integrations)
-  Graph   2 engine parts would read it: EVV_Visit_Sync, Provider_Onboarding
+  Graph (configured engineMap): 2 engine parts: EVV_Visit_Sync, Provider_Onboarding
           0 states set it today
 
 Pending  4 values block plan and deploy until set
@@ -103,7 +108,7 @@ Pending  4 values block plan and deploy until set
 5 spec files checked: 1 error, 4 pending
 ```
 
-The `Graph` line lists the engine parts you map to each rule in `engineMap` in `statespec.json`. See [docs/language.md](docs/language.md).
+The `Graph (configured engineMap)` line is based on your `statespec.json`, not live org data. See [docs/language.md](docs/language.md).
 
 ### `statespec plan <state.spec> [--out <dir>] [--as-of YYYY-MM-DD]`
 
@@ -111,16 +116,16 @@ Prints the deploy plan. With `--out` it writes the Custom Metadata type definiti
 
 ```
 Arizona · ALTCS Attendant Care · 24 rules (17 defaults, 7 set here)
-Changes to the org
+Custom Metadata output (when unblocked)
   +  1  state record            State__mdt.AZ
   + 24  rule records            State_Program_Rule__mdt.AZ_ALTCS_*
-  +  1  EVV route               open(aggregator: AHCCCS)
-  +  1  named credential        EVV_AHCCCS_AZ (secret set by hand)
-  +  1  picklist value          State (global value set): AZ
-  +  1  public group            Care_Team_AZ
-  +  3  sharing rules           State__c = AZ on 3 objects
   + 24  test cases              data-driven, one per rule
-     0  new flows · 0 new Apex · 0 new fields · 0 new record types
+  EVV route: open(aggregator: AHCCCS)
+Manual steps (not generated)
+  Set up named credentials as needed: EVV_AHCCCS_AZ (set secrets by hand).
+  Add AZ to the State global value set; also assign the new value to record types (manual step) on objects that use them.
+  Create public group Care_Team_AZ.
+  Set up sharing rules for State__c = AZ on Caregiver_Application__c, Visit__c, Authorization__c.
 Differs from nearest state (PA)
   evv     PA  payer_split(ffs: Sandata, managed_care: HHAeXchange)
           AZ  open(aggregator: AHCCCS)
@@ -128,7 +133,7 @@ Blocked  2 rules pending: billing.rate (finance), caregiver.training_hours (comp
          Owners to notify. Deploy waits until both are set.
 ```
 
-The plan lists a few items that `--out` does not write yet: the picklist value, the public group, the sharing rules and the named credentials. Create those by hand or with your own pipeline. Secrets for named credentials are always set by hand.
+`--out` generates only Custom Metadata type and field definitions and Custom Metadata records. The plan lists picklist values, record type assignments, public groups, sharing rules and named credentials as manual steps. Create those by hand or with your own pipeline. Set named credential secrets separately.
 
 `--as-of` is the deploy date. A pending value that starts after that date does not block. Without it, the CLI uses today.
 
@@ -140,7 +145,7 @@ A business-level diff of two states.
 Georgia (GA) vs Pennsylvania (PA) · base.home_care v4 · 4 of 25 rule lines differ
 
 program SFC (GA) vs PAS (PA)
-  evv                                 GA  not_required(reason: live_in)
+  evv                                 GA  required(existing_and_change_of_ownership_by: "2027-09-01", new_applications_from: "2027-03-31") from 2026-09-01
                                       PA  payer_split(ffs: Sandata, managed_care: HHAeXchange)
   billing.unit                        GA  day
                                       PA  quarter_hour
@@ -152,10 +157,12 @@ program SFC (GA) vs PAS (PA)
 
 ### `statespec scan <sfdx-dir>`
 
-Finds state copies in Salesforce metadata. Deterministic: the same files give the same report.
+Finds state copies in Salesforce metadata and reports how many files it recognized or skipped. It exits 1 without a score when it recognizes no metadata. The same files give the same report.
 
 ```
-statespec scan · 31 files · 31 components · 4 states (GA, IN, NC, TN)
+statespec scan · 34 files · 31 components · 4 states (GA, IN, NC, TN)
+
+Coverage  31 recognized · 3 skipped (3 unsupported, 0 unread)
 
 Copy-debt score  87 / 100  (severe)
   name coverage 30/30 · duplication 34/40 · state branching 17/20 · drift 6/10
@@ -199,7 +206,7 @@ Checks the engine rule "no state code in any component name, flow condition or A
 
 - **State tokens.** A code counts only as a whole two-letter capital token. `Caregiver_Intake_GA`, `GA_Training_Hours__c` and `GAIntake` match. `INTAKE`, `Lead_ID__c` and `Hospital` do not.
 - **Ambiguous codes.** `IN`, `OR`, `PA`, `CO`, `LA`, `ID` and a dozen more are also words. They count only when siblings back them up (`Intake_GA`, `Intake_TN`, `Intake_IN`), or when a state field is compared with that value.
-- **Flow copies.** Names, labels, locations and descriptions are dropped. Each flow becomes a set of element signatures and connector edges. Flows above the similarity threshold form a copy group. Same stem with a lower score is reported as drifted.
+- **Flow copies.** Names, labels, locations and descriptions are dropped for the similarity comparison. Each flow becomes a set of element signatures and connector edges. A copy group must span at least two detected states. Same stem with a lower similarity score is reported as drifted.
 - **Constants.** Literals are aligned across the copies. Where they differ, the scan lists them. A value that is just each copy's own state code is marked as a state selector and is not counted as a rule.
 - **Score.** `round(30*nameCoverage + 40*duplication + 20*stateBranching + 10*drift)`. The terms are in [docs/api.md](docs/api.md#copy-debt-score). Bands: 0 to 19 low, 20 to 39 moderate, 40 to 59 high, 60 and up severe.
 
@@ -209,7 +216,7 @@ The engine is ordinary Salesforce with one rule: nothing in it may know the name
 
 | Concern | Copy pattern | Engine pattern |
 | --- | --- | --- |
-| Automation | An intake flow per state | One entry point per object. Before-save flow reads the rule once and stamps flags. Apex reads `RuleService`. |
+| Automation | An intake flow per state | One entry point per object. Before-save flow checks the effective EVV rule and stamps the flag. Apex reads `RuleService`. |
 | Fields | `GA_Training_Hours__c`, `TN_Training_Hours__c` | One field for the fact, one rule record for the requirement |
 | Record types | One per state | One per real process difference. State is a field. |
 | Validation | A rule per state | Only for rules true everywhere. State rules run in the entry point. |
@@ -222,7 +229,7 @@ Platform facts that shape it:
 
 - Custom Metadata records deploy with your metadata, so rules move through sandboxes and live in source control.
 - Apex reads rules with one SOQL query, not `getAll()` or `getInstance()`, because those return only the first 255 characters of each field and would cut long `Value__c` text. A SOQL query on custom metadata that includes a long text area field counts toward the Apex SOQL limit. `RuleService` runs the query once per transaction, caches it in a static map and is also an `@InvocableMethod`.
-- A Get Records step on Custom Metadata in Flow counts as a query and Flow has no transaction cache. Keep that read in one place per object.
+- A Get Records step on Custom Metadata in Flow counts as a query and Flow has no transaction cache. Keep the lookups in one entry point per object. The example checks for a second effective row before accepting an exemption. Missing, pending or conflicting rules leave EVV required.
 - Before-save flows cannot create, update or delete other records, call actions or run subflows. Keep the entry point to Get Records, Decision, Assignment and Loop.
 - Apex cannot insert Custom Metadata with DML. That is why `plan --out` writes metadata files.
 - A production deploy with no Apex runs no tests by default. Pin `RunLocalTests` for spec deploys so the data-driven rule tests always run.
@@ -247,7 +254,7 @@ Platform facts that shape it:
 ## When you change the engine
 4. No state code or state name in any API name, label, flow decision or Apex literal.
 5. Read state rules only through RuleService (Apex or invocable action) or the
-   object's single before-save Get Records on State_Program_Rule__mdt.
+   object's one before-save flow querying State_Program_Rule__mdt.
 6. One entry point per object: one trigger, or one record-triggered flow per context.
    Add a subflow or a handler method, never a second trigger flow.
 7. Every Apex query and DML is bulk-safe. No SOQL or DML inside loops.
@@ -259,6 +266,9 @@ Platform facts that shape it:
 11. Run statespec check, sf code-analyzer run, and the tests for every touched rule.
 12. In the PR, list every rule touched and the source document for each change.
 13. If you cannot tell whether something is state-specific, ask. Do not guess.
+14. Never put production data, PHI, or patient or caregiver records in specs,
+    test data, prompts or fixtures. Use synthetic data. Partial and Full
+    sandboxes copy production records and hold PHI.
 ```
 
 Rule 3 matters most. Most copy-paste debt starts with a reasonable "start from the last state".
@@ -288,7 +298,7 @@ statespec works on repo metadata. A repo shows what exists. It does not show wha
 - **Folding existing copies.** An element-by-element diff of every state's flows, rules and fields, turned into draft specs with the open questions marked for compliance.
 - **The engine build.** Done with your team, handed over with the specs, the rules file and the gates in place.
 
-Clientell AI builds the live org graph and the managed version of this. A free, read-only scan of your org covers what a repo cannot show: https://www.getclientell.com/free-salesforce-org-audit
+Clientell AI builds the live org graph and the managed version of this. The free Salesforce Health Check covers what a repo cannot show and asks before changing anything in production: https://www.getclientell.com/salesforce-health-check
 
 ## FAQ
 

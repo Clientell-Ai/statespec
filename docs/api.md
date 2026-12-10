@@ -9,7 +9,7 @@ const report = scanMetadata([
   { path: 'force-app/main/default/flows/Caregiver_Intake_GA.flow-meta.xml', content: xmlText },
   { path: 'force-app/main/default/flows/Caregiver_Intake_IN.flow-meta.xml', content: xmlText2 }
 ]);
-console.log(report.score.value, report.copyGroups.length);
+console.log(report.score?.value ?? 'No Salesforce metadata recognized', report.copyGroups.length);
 ```
 
 Everything is synchronous and deterministic. The same input always gives the same output. No call touches the network or the file system.
@@ -34,8 +34,8 @@ Helpers: `formatScanReport(report, topFindings?)`, `formatDiagnostic(d)`, `forma
 interface MetadataFile {
   /** Path inside the project. The file extension decides what the file is. */
   path: string;
-  /** File text. */
-  content: string;
+  /** File text, or null if intentionally not read. */
+  content: string | null;
 }
 
 interface ScanOptions {
@@ -50,7 +50,7 @@ interface ScanOptions {
 }
 ```
 
-Recognised file types, by path suffix: `.flow-meta.xml` (flows), `.object-meta.xml`, `.field-meta.xml`, `.recordType-meta.xml`, `.validationRule-meta.xml`, `.layout-meta.xml`, `.permissionset-meta.xml`, `.profile-meta.xml`, `.flexipage-meta.xml`, `.report-meta.xml`, `.cls` and `.trigger`. The older Metadata API names (`.flow`, `.object`, `.layout`, `.permissionset`, `.profile`) work too. A `.object` file may hold its fields, record types and validation rules inline. Other files are counted in `totals.ignoredFiles`. A file that is not well-formed XML goes to `skipped` and the scan goes on.
+Recognised file types, by path suffix: `.flow-meta.xml` (flows), `.object-meta.xml`, `.field-meta.xml`, `.recordType-meta.xml`, `.validationRule-meta.xml`, `.layout-meta.xml`, `.permissionset-meta.xml`, `.profile-meta.xml`, `.flexipage-meta.xml`, `.report-meta.xml`, `.cls` and `.trigger`. The older Metadata API names (`.flow`, `.object`, `.layout`, `.permissionset`, `.profile`) work too. A `.object` file may hold its fields, record types and validation rules inline. Other files are counted in `totals.ignoredFiles`. A file that is not well-formed XML, or a supported file with `null` content, goes to `skipped` and the scan goes on. Coverage is for supplied files only: `files = recognizedFiles + ignoredFiles + skippedFiles`.
 
 Object-folder paths matter. A field at `objects/Caregiver_Application__c/fields/GA_Training_Hours__c.field-meta.xml` belongs to `Caregiver_Application__c`.
 
@@ -60,8 +60,9 @@ Object-folder paths matter. A field at `objects/Caregiver_Application__c/fields/
 interface ScanReport {
   tool: 'statespec';
   version: string;
+  status: 'scored' | 'no-metadata';
   totals: {
-    files: number; ignoredFiles: number; skippedFiles: number;
+    files: number; recognizedFiles: number; ignoredFiles: number; skippedFiles: number;
     components: number; byKind: Record<string, number>;
     statesDetected: string[];            // two-letter codes
     stateNamedComponents: number;        // a state in the API name or label
@@ -77,7 +78,7 @@ interface ScanReport {
     band: 'low' | 'moderate' | 'high' | 'severe';
     breakdown: { nameCoverage: number; duplication: number; stateBranching: number; drift: number }; // each 0 to 1
     formula: string;                      // the documented formula, as text
-  };
+  } | null;                               // null when no components were recognized
   states: { code: string; name: string; components: number }[];
   copyGroups: CopyGroup[];
   stateBranches: StateBranch[];
@@ -114,7 +115,7 @@ interface StateBranch { path: string; name: string; kind: string; where: string;
 interface DraftFile { path: string; content: string }
 ```
 
-`limits` is the "What this scan cannot see" block: active flow versions, real usage, permissions, data, Setup-only changes and run-time dependencies. `limits.url` points at the free read-only org scan. Show the block next to the score.
+`limits` is the "What this scan cannot see" block: active flow versions, real usage, permissions, data, Setup-only changes and run-time dependencies. `limits.url` points at the free Salesforce Health Check, which asks before changing anything in production. Show the block next to the score.
 
 ### Copy-debt score
 
@@ -127,7 +128,7 @@ stateBranching = 1 - exp(-componentsTestingState / 6)
 drift          = 1 - exp(-driftedConstants / 10)
 ```
 
-`redundantCopies` is the sum of (members - 1) over all copy groups whose verdict is not `different-structure`. Bands: 0 to 19 low, 20 to 39 moderate, 40 to 59 high, 60 to 100 severe.
+Only groups spanning at least two detected states count toward duplication and drift. `redundantCopies` is the sum of (members - 1) over all such groups whose verdict is not `different-structure`. Bands: 0 to 19 low, 20 to 39 moderate, 40 to 59 high, 60 to 100 severe.
 
 ### How the scanner decides
 

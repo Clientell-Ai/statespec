@@ -2,6 +2,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSy
 import { basename, dirname, join, relative, resolve, sep } from 'node:path';
 import { checkNaming, checkSpecs, diffSpecs, formatDiagnostics, formatScanReport, planSpec, scanMetadata } from '../core/index';
 import type { PlanOptions, SpecFile } from '../core/index';
+import { classify } from '../core/scan/components';
 import { templates } from './templates';
 
 const VERSION = '0.1.0';
@@ -162,17 +163,21 @@ function cmdScan(pos: string[], flags: Record<string, string | boolean>): number
   if (threshold !== undefined && (flags.threshold === '' || !(threshold >= 0 && threshold <= 1))) { err(`--threshold must be a number from 0 to 1, got "${flags.threshold}"`); return 1; }
   const lim = typeof flags['fail-over'] === 'string' ? Number(flags['fail-over']) : null;
   if (lim !== null && (flags['fail-over'] === '' || Number.isNaN(lim))) { err(`--fail-over must be a number from 0 to 100, got "${flags['fail-over']}"`); return 1; }
-  const files = loadMetadata(pos[0]);
-  if (!files.length) { err(`No Salesforce metadata files found under ${pos[0]}. Point scan at an SFDX project or a force-app folder.`); return 1; }
+  const root = resolve(pos[0]);
+  if (!statSync(root).isDirectory()) { err('Usage: statespec scan <sfdx-project-dir>'); return 1; }
+  const files = walk(root, () => true).map((f) => ({
+    path: relative(root, f).split(sep).join('/'),
+    content: classify(f) && statSync(f).size < 8_000_000 ? readFileSync(f, 'utf8') : null
+  }));
   const cfgDir = findConfigDir(pos[0]);
   const cfg = cfgDir ? JSON.parse(readFileSync(join(cfgDir, 'statespec.json'), 'utf8')) : {};
   const allow = typeof flags.allow === 'string' ? (flags.allow as string).split(',').filter(Boolean) : cfg.namingAllow;
   const report = scanMetadata(files, { allow, similarityThreshold: threshold });
-  if (typeof flags['draft-dir'] === 'string') {
+  if (report.score && typeof flags['draft-dir'] === 'string') {
     for (const f of [report.drafts.base, ...report.drafts.states]) { const p = join(resolve(flags['draft-dir'] as string), f.path); mkdirSync(dirname(p), { recursive: true }); writeFileSync(p, f.content); }
   }
   if (flags.json) jsonOut(report); else out(formatScanReport(report));
-  return lim !== null && report.score.value > lim ? 1 : 0;
+  return !report.score || (lim !== null && report.score.value > lim) ? 1 : 0;
 }
 
 function cmdNames(pos: string[], flags: Record<string, string | boolean>): number {

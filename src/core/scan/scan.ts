@@ -3,7 +3,7 @@ import { similarity } from './flow';
 import { AMBIGUOUS, CODE_TO_NAME, markStates, resolveStateValue, type Tok } from './states';
 import { draftSpecs, type DraftFile } from './draft';
 
-export interface MetadataFile { path: string; content: string }
+export interface MetadataFile { path: string; content: string | null }
 export interface ScanOptions {
   /** Flows with at least this structural similarity (0 to 1) are one copy group. Default 0.75. */
   similarityThreshold?: number;
@@ -54,13 +54,14 @@ export interface ScoreBreakdown { nameCoverage: number; duplication: number; sta
 export interface ScanReport {
   tool: 'statespec';
   version: string;
+  status: 'scored' | 'no-metadata';
   totals: {
-    files: number; ignoredFiles: number; skippedFiles: number; components: number; byKind: Record<string, number>;
+    files: number; recognizedFiles: number; ignoredFiles: number; skippedFiles: number; components: number; byKind: Record<string, number>;
     statesDetected: string[]; stateNamedComponents: number; flows: number; flowsStateNamed: number; flowsTestingState: number;
     recordTypesPerState: number; validationRulesPerState: number; fieldsPerState: number; componentsTestingState: number;
     copyGroups: number; redundantCopies: number; driftedConstants: number;
   };
-  score: { value: number; band: 'low' | 'moderate' | 'high' | 'severe'; breakdown: ScoreBreakdown; formula: string };
+  score: { value: number; band: 'low' | 'moderate' | 'high' | 'severe'; breakdown: ScoreBreakdown; formula: string } | null;
   states: { code: string; name: string; components: number }[];
   copyGroups: CopyGroup[];
   stateBranches: StateBranch[];
@@ -72,7 +73,7 @@ export interface ScanReport {
 
 const VERSION = '0.1.0';
 export const SCORE_FORMULA = 'score = round(30*nameCoverage + 40*duplication + 20*stateBranching + 10*drift); nameCoverage = min(1, 4*stateNamed/components); duplication = 1-exp(-redundantCopies/8); stateBranching = 1-exp(-componentsTestingState/6); drift = 1-exp(-driftedConstants/10). Bands: 0-19 low, 20-39 moderate, 40-59 high, 60-100 severe.';
-export const LIMITS_URL = 'https://www.getclientell.com/free-salesforce-org-audit';
+export const LIMITS_URL = 'https://www.getclientell.com/salesforce-health-check';
 export const LIMIT_ITEMS = [
   'Which flow versions are active. A repo holds every version. The org runs one.',
   'Real usage: which copies run today, how often, and for how many users.',
@@ -155,7 +156,7 @@ export function scanMetadata(files: MetadataFile[], options: ScanOptions = {}): 
     }
   }
   const flowBlocks = new Map<string, number[]>();
-  dets.forEach((d, i) => { if (d.comp.kind === 'flow' && d.comp.nodes >= minEl) { const f = d.comp.flow!; const k = `${f.object}|${f.processType}|${f.triggerType}`; (flowBlocks.get(k) ?? flowBlocks.set(k, []).get(k)!).push(i); } });
+  dets.forEach((d, i) => { if (d.state && d.comp.kind === 'flow' && d.comp.nodes >= minEl) { const f = d.comp.flow!; const k = `${f.object}|${f.processType}|${f.triggerType}`; (flowBlocks.get(k) ?? flowBlocks.set(k, []).get(k)!).push(i); } });
   for (const idx of flowBlocks.values()) {
     if (idx.length > 300) continue;
     for (let x = 0; x < idx.length; x++) for (let y = x + 1; y < idx.length; y++) { if (uf.f(idx[x]) === uf.f(idx[y])) continue; const s = simOf(idx[x], idx[y]); if (s !== null && s >= thr) uf.u(idx[x], idx[y]); }
@@ -167,6 +168,8 @@ export function scanMetadata(files: MetadataFile[], options: ScanOptions = {}): 
   for (const idx of classes.values()) {
     if (idx.length < 2) continue;
     const ds = idx.map((i) => dets[i]).sort((a, b) => (a.comp.name < b.comp.name ? -1 : a.comp.name > b.comp.name ? 1 : a.comp.path < b.comp.path ? -1 : 1));
+    const states = [...new Set(ds.map((d) => d.state).filter((s): s is string => !!s))].sort();
+    if (states.length < 2) continue;
     const kind = ds[0].comp.kind;
     const ii = ds.map((d) => dets.indexOf(d));
     // similarity stats
@@ -184,7 +187,6 @@ export function scanMetadata(files: MetadataFile[], options: ScanOptions = {}): 
     const stems = new Set(ds.map((d) => d.stemDisplay).filter(Boolean));
     let stem = stems.size === 1 ? [...stems][0]! : '';
     if (!stem) { let p = ds[0].comp.name; for (const d of ds) while (!d.comp.name.startsWith(p) && p) p = p.slice(0, -1); stem = (p || ds[0].comp.name) + '*'; }
-    const states = [...new Set(members.map((m) => m.state).filter((s): s is string => !!s))].sort();
 
     // the most typical member, and the members that are near copies of it
     let med = 0, best = -1;
@@ -242,7 +244,7 @@ export function scanMetadata(files: MetadataFile[], options: ScanOptions = {}): 
   const redundant = groups.filter((g) => g.verdict !== 'different-structure').reduce((a, g) => a + g.members.length - 1, 0);
   const drifted = groups.reduce((a, g) => a + g.constants.filter((c) => !c.stateSelector).length, 0);
   const totals = {
-    files: files.length, ignoredFiles: ignored, skippedFiles: skipped.length, components: dets.length, byKind: Object.fromEntries(Object.entries(byKind).sort()),
+    files: files.length, recognizedFiles: files.length - ignored - skipped.length, ignoredFiles: ignored, skippedFiles: skipped.length, components: dets.length, byKind: Object.fromEntries(Object.entries(byKind).sort()),
     statesDetected: [...stateSet.keys()].sort(), stateNamedComponents: named.length, flows: flows.length,
     flowsStateNamed: flows.filter((d) => d.accepted.length).length, flowsTestingState: flows.filter((d) => d.testCodes.size).length,
     recordTypesPerState: named.filter((d) => d.comp.kind === 'recordType').length,
@@ -283,7 +285,8 @@ export function scanMetadata(files: MetadataFile[], options: ScanOptions = {}): 
 
   const drafts = draftSpecs(groups);
   return {
-    tool: 'statespec', version: VERSION, totals, score: { value, band, breakdown: { nameCoverage: round3(nc), duplication: round3(dup), stateBranching: round3(br), drift: round3(dr) }, formula: SCORE_FORMULA },
+    tool: 'statespec', version: VERSION, totals, status: dets.length ? 'scored' : 'no-metadata',
+    score: dets.length ? { value, band, breakdown: { nameCoverage: round3(nc), duplication: round3(dup), stateBranching: round3(br), drift: round3(dr) }, formula: SCORE_FORMULA } : null,
     states, copyGroups: groups, stateBranches, findings, drafts, skipped, limits: { items: LIMIT_ITEMS, text: 'What this scan cannot see', url: LIMITS_URL }
   };
 }

@@ -5,6 +5,12 @@ export function formatScanReport(r: ScanReport, topFindings = 10): string {
   const t = r.totals;
   const L: string[] = [];
   L.push(`statespec scan · ${t.files} files · ${t.components} components · ${r.states.length} state${r.states.length === 1 ? '' : 's'} (${t.statesDetected.join(', ') || 'none'})`, '');
+  L.push(`Coverage  ${t.recognizedFiles} recognized · ${t.ignoredFiles + t.skippedFiles} skipped (${t.ignoredFiles} unsupported, ${t.skippedFiles} unread)`, '');
+  if (r.skipped.length) L.push(`Unread metadata: ${r.skipped.slice(0, 3).map((s) => `${s.path} (${s.reason})`).join('; ')}`, '');
+  if (!r.score) {
+    L.push('No Salesforce metadata recognized. Point scan at a Salesforce DX project or force-app folder.');
+    return L.join('\n');
+  }
   L.push(`Copy-debt score  ${r.score.value} / 100  (${r.score.band})`);
   const b = r.score.breakdown;
   L.push(`  name coverage ${Math.round(b.nameCoverage * 30)}/30 · duplication ${Math.round(b.duplication * 40)}/40 · state branching ${Math.round(b.stateBranching * 20)}/20 · drift ${Math.round(b.drift * 10)}/10`, '');
@@ -35,9 +41,8 @@ export function formatScanReport(r: ScanReport, topFindings = 10): string {
     L.push('');
   }
   L.push(`Draft specs  ${r.drafts.states.length} state file${r.drafts.states.length === 1 ? '' : 's'} plus a draft base. Write them with: statespec scan <dir> --draft-dir <dir>`);
-  if (r.skipped.length) L.push('', `Skipped ${r.skipped.length} file(s): ${r.skipped.slice(0, 3).map((s) => `${s.path} (${s.reason})`).join('; ')}`);
   L.push('', r.limits.text);
   for (const i of r.limits.items) L.push(`  - ${i}`);
-  L.push(`  The free read-only org scan covers these: ${r.limits.url}`);
+  L.push(`  The free Salesforce Health Check covers these and asks before changing anything in production: ${r.limits.url}`);
   return L.join('\n');
 }

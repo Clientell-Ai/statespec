@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { XMLParser } from 'fast-xml-parser';
 import { diffSpecs, planSpec } from '../src/core/index';
-import { config, specs } from './helpers';
+import { build, config, specs, stateFile } from './helpers';
 
 const plan = (state: string, asOf?: string) => planSpec(specs(), `states/${state}.spec`, { ...config(), asOf });
 
@@ -12,16 +12,16 @@ describe('plan output', () => {
     expect(r.files).toEqual([]);
     expect(r.text).toMatchInlineSnapshot(`
       "Arizona · ALTCS Attendant Care · 24 rules (17 defaults, 7 set here)
-      Changes to the org
+      Custom Metadata output (when unblocked)
         +  1  state record            State__mdt.AZ
         + 24  rule records            State_Program_Rule__mdt.AZ_ALTCS_*
-        +  1  EVV route               open(aggregator: AHCCCS)
-        +  1  named credential        EVV_AHCCCS_AZ (secret set by hand)
-        +  1  picklist value          State (global value set): AZ
-        +  1  public group            Care_Team_AZ
-        +  3  sharing rules           State__c = AZ on 3 objects
         + 24  test cases              data-driven, one per rule
-           0  new flows · 0 new Apex · 0 new fields · 0 new record types
+        EVV route: open(aggregator: AHCCCS)
+      Manual steps (not generated)
+        Set up named credentials as needed: EVV_AHCCCS_AZ (set secrets by hand).
+        Add AZ to the State global value set; also assign the new value to record types (manual step) on objects that use them.
+        Create public group Care_Team_AZ.
+        Set up sharing rules for State__c = AZ on Caregiver_Application__c, Visit__c, Authorization__c.
       Differs from nearest state (PA)
         evv     PA  payer_split(ffs: Sandata, managed_care: HHAeXchange)
                 AZ  open(aggregator: AHCCCS)
@@ -40,16 +40,19 @@ describe('plan output', () => {
         This is a new kind of rule. A state file cannot add it.
 
         Next    open an engine change "evv.attestation" (owner: integrations)
-        Graph   2 engine parts would read it: EVV_Visit_Sync, Provider_Onboarding
+        Graph (configured engineMap): 2 engine parts: EVV_Visit_Sync, Provider_Onboarding
                 0 states set it today"
     `);
   });
 
-  it('GA: not blocked, lists a watch, and writes metadata', () => {
+  it('GA: writes an adopted, dated EVV requirement and the provider deadlines', () => {
     const r = plan('GA');
     expect(r.blocked).toBe(false);
-    expect(r.text).toContain('Watching  1 proposed change, not blocking');
-    expect(r.text).toContain('evv  GA-DCH-notice-2026-04 (integrations)');
+    expect(r.watching).toEqual([]);
+    const evv = r.files.find((f) => f.path.includes('State_Program_Rule.GA_SFC_evv_f20260901'))!;
+    expect(evv.content).toContain('<value xsi:type="xsd:date">2026-09-01</value>');
+    expect(evv.content).toContain('{&quot;kind&quot;:&quot;required&quot;,&quot;existing_and_change_of_ownership_by&quot;:&quot;2027-09-01&quot;,&quot;new_applications_from&quot;:&quot;2027-03-31&quot;}');
+    expect(evv.content).toContain('GA-DCH-EDWP-PSS-2026-10-01-1417.2.15.3');
     expect(r.programs[0]).toMatchObject({ ruleCount: 24, recordCount: 24, defaults: 19, setHere: 5 });
     const paths = r.files.map((f) => f.path);
     expect(paths).toContain('objects/State__mdt/State__mdt.object-meta.xml');
@@ -57,6 +60,16 @@ describe('plan output', () => {
     expect(paths).toContain('customMetadata/State.GA.md-meta.xml');
     expect(paths.filter((p) => p.startsWith('customMetadata/State_Program_Rule.GA_SFC_'))).toHaveLength(24);
     expect(paths.filter((p) => p.startsWith('customMetadata/State_Rule_Test.GA_SFC_'))).toHaveLength(24);
+  });
+
+  it('reports actual output counts and puts record type assignments in manual setup', () => {
+    const r = plan('GA');
+    const records = r.files.filter((f) => f.path.startsWith('customMetadata/'));
+    const definitions = r.files.filter((f) => f.path.startsWith('objects/'));
+    expect(r.files).toHaveLength(records.length + definitions.length);
+    expect(r.text).toContain(`Output: ${records.length} Custom Metadata records and ${definitions.length} type/field definition files.`);
+    expect(r.text).toContain('Manual steps (not generated)\n  Add GA to the State global value set; also assign the new value to record types (manual step)');
+    expect(r.text).not.toContain('0 new flows');
   });
 
   it('every generated file is well-formed XML and every developer name is valid', () => {
@@ -74,13 +87,18 @@ describe('plan output', () => {
   });
 
   it('a pending value that starts later does not block, one that is in force does', () => {
-    const files = specs({ 'states/GA.spec': specs().find((f) => f.path === 'states/GA.spec')!.content.replace('evv = not_required(reason: live_in)\n      source doc("GA-DCH-EVV-FAQ")   watch doc("GA-DCH-notice-2026-04") owner integrations', 'evv = not_required(reason: live_in) until 2026-08-31\n      source doc("GA-DCH-EVV-FAQ")\n  evv = pending from 2026-09-01 owner integrations') });
-    const early = planSpec(files, 'states/GA.spec', { ...config(), asOf: '2026-06-30' });
+    const files = specs({ 'states/ZZ.spec': stateFile(build({ evv: [
+      'evv = open(aggregator: Sandata) until 2026-08-31',
+      'source doc("EXAMPLE-EVV-POLICY") watch doc("EXAMPLE-PROPOSAL") owner integrations',
+      'evv = pending from 2026-09-01 owner integrations'
+    ] })) });
+    const early = planSpec(files, 'states/ZZ.spec', { ...config(), asOf: '2026-06-30' });
     expect(early.blocked).toBe(false);
     expect(early.text).toContain('Later    1 pending value start after 2026-06-30: evv (integrations) from 2026-09-01');
-    const late = planSpec(files, 'states/GA.spec', { ...config(), asOf: '2026-12-10' });
+    expect(early.text).toContain('Watching  1 proposed change, not blocking');
+    const late = planSpec(files, 'states/ZZ.spec', { ...config(), asOf: '2026-12-10' });
     expect(late.blocked).toBe(true);
-    expect(planSpec(files, 'states/GA.spec', config()).blocked).toBe(true);
+    expect(planSpec(files, 'states/ZZ.spec', config()).blocked).toBe(true);
   });
 });
 

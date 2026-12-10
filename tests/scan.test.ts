@@ -1,6 +1,6 @@
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { checkNaming, checkSpecs, scanMetadata } from '../src/core/index';
+import { checkNaming, checkSpecs, formatScanReport, scanMetadata } from '../src/core/index';
 import { ROOT, metadata } from './helpers';
 
 const copyOrg = metadata(join(ROOT, 'examples/copy-org'));
@@ -47,11 +47,10 @@ describe('scan examples/copy-org', () => {
   });
 
   it('gives a score, drafts and the limits block', () => {
-    expect(report.score.value).toBeGreaterThan(60);
-    expect(report.score.band).toBe('severe');
+    expect(report.score).toMatchObject({ value: 87, band: 'severe' });
     expect(report.drafts.states.map((s) => s.path)).toEqual(['draft/states/GA.spec', 'draft/states/IN.spec', 'draft/states/NC.spec', 'draft/states/TN.spec']);
     expect(report.drafts.states[0].content).toContain('source "TODO"');
-    expect(report.limits.url).toBe('https://www.getclientell.com/free-salesforce-org-audit');
+    expect(report.limits.url).toBe('https://www.getclientell.com/salesforce-health-check');
     expect(report.limits.items.length).toBeGreaterThanOrEqual(6);
   });
 
@@ -69,7 +68,37 @@ describe('scan examples/copy-org', () => {
   it('does not crash on junk', () => {
     const r = scanMetadata([{ path: 'a.flow-meta.xml', content: 'not xml' }, { path: 'b.flow-meta.xml', content: '<Flow/>' }, { path: 'c.txt', content: 'x' }]);
     expect(r.totals.skippedFiles).toBeGreaterThanOrEqual(1);
-    expect(r.score.value).toBe(0);
+    expect(r).toMatchObject({ status: 'no-metadata', score: null });
+  });
+
+  it('reports no score and file coverage for a README-only folder', () => {
+    const r = scanMetadata([{ path: 'README.md', content: 'Example' }]);
+    expect(r).toMatchObject({ status: 'no-metadata', score: null, totals: { files: 1, recognizedFiles: 0, ignoredFiles: 1, skippedFiles: 0 } });
+    expect(formatScanReport(r)).toContain('No Salesforce metadata recognized');
+    expect(formatScanReport(r)).not.toContain('Copy-debt score');
+  });
+
+  it('counts recognized, unsupported and unread metadata files separately', () => {
+    const r = scanMetadata([
+      { path: 'README.md', content: 'Example' },
+      { path: 'Not_Read.cls', content: null },
+      { path: 'Broken.flow-meta.xml', content: 'not xml' },
+      { path: 'Example.cls', content: 'public class Example {}' }
+    ]);
+    expect(r.totals).toMatchObject({ files: 4, recognizedFiles: 1, ignoredFiles: 1, skippedFiles: 2 });
+    expect(r).toMatchObject({ status: 'scored', score: { value: 0, band: 'low' } });
+  });
+
+  it('does not score ten similar flows with no detected state', () => {
+    const files = Array.from({ length: 10 }, (_, i) => ({
+      path: `flows/Task_${i}.flow-meta.xml`,
+      content: `<Flow><start><object>Task</object><triggerType>RecordBeforeSave</triggerType></start>
+        <assignments><name>SetPriority</name><assignmentItems><assignToReference>priority</assignToReference><operator>Assign</operator><value><numberValue>${i}</numberValue></value></assignmentItems></assignments>
+        <assignments><name>SetCategory</name></assignments><assignments><name>SetOutcome</name></assignments></Flow>`
+    }));
+    const r = scanMetadata(files);
+    expect(r.totals).toMatchObject({ flows: 10, statesDetected: [], redundantCopies: 0, driftedConstants: 0 });
+    expect(r.score).toMatchObject({ value: 0, band: 'low' });
   });
 });
 
@@ -79,6 +108,14 @@ describe('token matching', () => {
     expect(names(['Intake_IN'])).toEqual([]);
     expect(names(['Intake_IN', 'Intake_GA'])).toEqual(['GA', 'IN']);
     expect(names(['Opt_IN_Helper', 'INTAKE_Service', 'Hospital_Service'])).toEqual([]);
+  });
+  it('does not interpret standalone clinical or business abbreviations in fields as states', () => {
+    const fields = ['VA_Benefit', 'NH_Admit', 'CT_Scan', 'MI_History', 'MT_Visit', 'MO_Invoice', 'TX_Plan', 'SD_Calculation'];
+    const r = scanMetadata(fields.map((name) => ({
+      path: `objects/Example__c/fields/${name}__c.field-meta.xml`,
+      content: '<CustomField><type>Text</type></CustomField>'
+    })));
+    expect(r.totals.statesDetected).toEqual([]);
   });
   it('matches full names and camel case', () => {
     expect(names(['NorthCarolinaSvc', 'GeorgiaSvc'])).toEqual(['GA', 'NC']);

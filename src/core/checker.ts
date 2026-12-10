@@ -115,7 +115,7 @@ export function checkSpecs(files: SpecFile[], options: CheckOptions = {}): Check
     const lines = ['This is a new kind of rule. A state file cannot add it.', '', `Next    open an engine change "${key}" (owner: ${owner})`];
     const sc = stateSetCount(rulePath, field, self);
     if (parts && parts.length) {
-      lines.push(`Graph   ${parts.length} engine part${parts.length === 1 ? '' : 's'} would read it: ${parts.join(', ')}`);
+      lines.push(`Graph (configured engineMap): ${parts.length} engine part${parts.length === 1 ? '' : 's'}: ${parts.join(', ')}`);
       lines.push(`        ${sc} state${sc === 1 ? '' : 's'} set it today`);
     } else lines.push(`Graph   ${sc} state${sc === 1 ? '' : 's'} set it today`);
     return lines;

@@ -14,7 +14,13 @@ export const STATES: [string, string][] = [
 export const CODE_TO_NAME = new Map(STATES);
 const NAME_TO_CODE = new Map(STATES.map(([c, n]) => [n.toLowerCase(), c]));
 /** Codes that are also common words or abbreviations. They count only with corroboration. */
-export const AMBIGUOUS = new Set(['IN', 'OR', 'ME', 'OK', 'HI', 'ID', 'AS', 'DE', 'CO', 'PR', 'PA', 'MA', 'LA', 'AL', 'MS', 'MD', 'NE', 'AR', 'SC', 'VI', 'MP', 'GU', 'DC']);
+export const AMBIGUOUS = new Set([
+  'IN', 'OR', 'ME', 'OK', 'HI', 'ID', 'AS', 'DE', 'CO', 'PR', 'PA', 'MA', 'LA', 'AL', 'MS', 'MD', 'NE', 'AR', 'SC', 'VI', 'MP', 'GU', 'DC',
+  // Healthcare: Veterans Affairs, nursing home, myocardial infarction, CT scan, treatment.
+  'VA', 'NH', 'MI', 'CT', 'TX',
+  // Other common tokens: month, mountain/metric ton, no charge, no date, standard deviation, Canada.
+  'MO', 'MT', 'NC', 'ND', 'SD', 'CA'
+]);
 
 export interface Tok { text: string; /** state code when this token (or a run of tokens) is a state */ code?: string; via?: 'code' | 'name'; span?: number }
 

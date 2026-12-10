@@ -66,12 +66,23 @@ describe('type errors', () => {
     const r = check(build({ evv: src('evv = state_vendor(LaSRS, alternates_allowed: yes, attestation: required)') }));
     const d = r.diagnostics[0];
     expect(d.message).toBe('EvvModel.state_vendor has no field "attestation".');
-    expect(d.details.join('\n')).toContain('Graph   2 engine parts would read it: EVV_Visit_Sync, Provider_Onboarding');
+    expect(d.details.join('\n')).toContain('Graph (configured engineMap): 2 engine parts: EVV_Visit_Sync, Provider_Onboarding');
   });
 
   it('a set value needs a source', () => {
     const r = check(build({ relations: ['caregiver.paid_relations = {parent}'] }));
     expect(codes(r)).toEqual(['missing-source']);
+  });
+
+  it('source modes distinguish explicit scalars, sets, defaults and pending values', () => {
+    const files = [base, { path: 'states/ZZ.spec', content: stateFile(build({}, ['caregiver.training_hours = 12', 'caregiver.max_weekly_hours = pending'])) }];
+    expect(checkSpecs(files).ok).toBe(true);
+    expect(checkSpecs(files, { requireSource: 'all' }).diagnostics.map((d) => d.message)).toEqual(['caregiver.training_hours has a value but no source.']);
+    const baseline = checkSpecs([base, { ...files[1], content: stateFile(build()) }], { requireSource: 'all' });
+    expect(baseline.ok).toBe(true);
+    expect(baseline.states[0].programs[0].rules.find((r) => r.path === 'caregiver.training_hours')?.entries[0]).toMatchObject({ source: null, sourceDoc: null });
+    const unsourcedSet = [base, { ...files[1], content: stateFile(build({ relations: ['caregiver.paid_relations = {parent}'] })) }];
+    expect(checkSpecs(unsourcedSet, { requireSource: 'none' }).ok).toBe(true);
   });
 
   it('sets are written out in full', () => {

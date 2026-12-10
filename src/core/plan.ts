@@ -9,9 +9,9 @@ export interface PlanOptions extends CheckOptions {
   asOf?: string;
   /** Rules shown as a route line in the plan. Default: [{ rule: 'evv', label: 'EVV route' }]. */
   routes?: { rule: string; label: string }[];
-  /** Prefix of generated named credential names. Default EVV. */
+  /** Prefix for suggested named credential names. Default EVV. */
   credentialPrefix?: string;
-  /** Objects that get a sharing rule on State__c. Default: three sample names. */
+  /** Objects to list for manual sharing setup on State__c. Default: three sample names. */
   sharedObjects?: string[];
   /** Permission sets the public group is used with. Shown for information only. */
   permissionSets?: string[];
@@ -111,24 +111,24 @@ export function planSpec(files: SpecFile[], target: string, options: PlanOptions
     const setHere = prog.rules.filter((r) => r.origin === 'set').length;
     const defaults = prog.rules.length - setHere;
     const records = prog.rules.reduce((n, r) => n + r.entries.length, 0);
-    lines.push(`${st.name} · ${prog.name} · ${prog.rules.length} rules (${defaults} defaults, ${setHere} set here)`, 'Changes to the org');
+    lines.push(`${st.name} · ${prog.name} · ${prog.rules.length} rules (${defaults} defaults, ${setHere} set here)`, 'Custom Metadata output (when unblocked)');
     if (idx === 0) lines.push(row('+', 1, 'state record', `State__mdt.${st.code}`));
     lines.push(row('+', records, 'rule records', `State_Program_Rule__mdt.${st.code}_${prog.code}_*`));
+    lines.push(row('+', records, 'test cases', 'data-driven, one per rule'));
+    const manual: string[] = [];
     for (const rt of routes) {
       const r = prog.rules.find((x) => x.path === rt.rule);
       const e = r ? effectiveEntry(r, asOf) : null;
-      if (e && e.value.t !== 'pending') lines.push(row('+', 1, rt.label, `${e.raw}`));
+      if (e && e.value.t !== 'pending') lines.push(`  ${rt.label}: ${e.raw}`);
       const creds = credentials(st, prog, rt.rule, prefix);
-      if (creds.length === 1) lines.push(row('+', 1, 'named credential', `${creds[0]} (secret set by hand)`));
-      else if (creds.length > 1) lines.push(row('+', creds.length, 'named credentials', `${creds.join(', ')} (secrets set by hand)`));
+      if (creds.length) manual.push(`  Set up named credentials as needed: ${creds.join(', ')} (set secrets by hand).`);
     }
     if (idx === 0) {
-      lines.push(row('+', 1, 'picklist value', `State (global value set): ${st.code}`));
-      lines.push(row('+', 1, 'public group', `Care_Team_${st.code}`));
-      lines.push(row('+', shared.length, 'sharing rules', `State__c = ${st.code} on ${shared.length} object${shared.length === 1 ? '' : 's'}`));
+      manual.push(`  Add ${st.code} to the State global value set; also assign the new value to record types (manual step) on objects that use them.`);
+      manual.push(`  Create public group Care_Team_${st.code}.`);
+      if (shared.length) manual.push(`  Set up sharing rules for State__c = ${st.code} on ${shared.join(', ')}.`);
     }
-    lines.push(row('+', records, 'test cases', 'data-driven, one per rule'));
-    lines.push(`    ${pad(0)}  new flows · 0 new Apex · 0 new fields · 0 new record types`);
+    if (manual.length) lines.push('Manual steps (not generated)', ...manual);
 
     let best: { s: ResolvedState; p: ResolvedProgram; d: number } | null = null;
     for (const o of others) for (const op of o.programs) {
@@ -170,6 +170,8 @@ export function planSpec(files: SpecFile[], target: string, options: PlanOptions
   if (!blocked) {
     out.push(...typeFiles(), stateRecord(st));
     for (const p of st.programs) out.push(...ruleRecords(st, p));
+    const records = out.filter((f) => f.path.startsWith('customMetadata/')).length;
+    lines.push(`Output: ${records} Custom Metadata records and ${out.length - records} type/field definition files.`);
   }
   const diagnostics = [...diags];
   return { ok: true, blocked, text: lines.join('\n'), diagnostics, state: { code: st.code, name: st.name, base: st.base, baseVersion: st.baseVersion }, programs, pending: blocking, later, watching, nearest: nearestOut, files: out };

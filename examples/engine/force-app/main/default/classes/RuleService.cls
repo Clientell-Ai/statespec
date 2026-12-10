@@ -42,7 +42,8 @@ public with sharing class RuleService {
                        Effective_From__c, Effective_To__c, Is_Pending__c, Value__c, Value_Type__c,
                        Comparator__c, Origin__c, Owner__c, Source__c, Source_Doc__c,
                        Spec_Version__c, Watch_Doc__c
-                FROM State_Program_Rule__mdt
+                 FROM State_Program_Rule__mdt
+                 ORDER BY Effective_From__c DESC NULLS LAST, DeveloperName ASC, Id ASC
             ]);
         }
         return byRule;
@@ -87,7 +88,7 @@ public with sharing class RuleService {
             if (String.isNotBlank(keyJson) && r.Key_JSON__c == keyJson) {
                 return toResult(r);
             }
-            if (String.isBlank(r.Key_JSON__c)) {
+            if (wildcard == null && String.isBlank(r.Key_JSON__c)) {
                 wildcard = r;
             }
         }

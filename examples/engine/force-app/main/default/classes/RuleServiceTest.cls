@@ -37,6 +37,16 @@ private class RuleServiceTest {
     }
 
     @IsTest
+    static void keepsFirstEffectiveWildcardInQueryOrder() {
+        Date day = Date.newInstance(2027, 1, 1);
+        RuleService.useRecords(new List<State_Program_Rule__mdt>{
+            line('sample.rule', '"latest"', null, day, null, false),
+            line('sample.rule', '"older"', null, day.addDays(-1), null, false)
+        });
+        System.assertEquals('"latest"', RuleService.find('ZZ', 'TST', 'sample.rule', null, day).valueJson);
+    }
+
+    @IsTest
     static void reportsPendingAndMissing() {
         RuleService.useRecords(new List<State_Program_Rule__mdt>{ line('evv', null, null, null, null, true) });
         RuleService.RuleResult pending = RuleService.find('ZZ', 'TST', 'evv', null, null);

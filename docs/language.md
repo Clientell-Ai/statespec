@@ -82,8 +82,8 @@ type EvvModel = open(aggregator: Aggregator)           # a member with fields
 ```
 caregiver.paid_relations = {parent, child}
     source doc("GA-SFC-program-rules")
-evv = not_required(reason: live_in) until 2026-08-31
-    source doc("GA-DCH-EVV-FAQ")
+evv = open(aggregator: Sandata) until 2026-08-31
+    source doc("EXAMPLE-EVV-POLICY")
 evv = pending from 2026-09-01 owner integrations
 billing.rate[payer: mco("Plan A")] = 4.12 per quarter_hour from 2026-07-01
     source "Plan A contract, exhibit B"
@@ -92,7 +92,8 @@ billing.caregiver_share >= 60%
 ```
 
 - `source doc("ID")` names a document in your own register. `source "text"` is also accepted.
-- A source is required for sets, members with fields, and any dated, keyed or floor line. `statespec.json` can set `requireSource` to `"all"` or `"none"`.
+- `requireSource: "policy"` (default) requires a source for explicit non-pending sets, members with fields, and values of dated, keyed or floor rules. Other values, such as an undated scalar, can be unsourced.
+- `requireSource: "all"` requires a source for every explicit non-pending assignment. `"none"` does not require a source on any assignment. Defaults and `pending` values never need a source, even in `"all"`. The checker checks for a source citation, not whether the cited document exists or supports the value.
 - `watch doc("ID") owner T` records a proposed change that is not in force yet. `plan` lists it under "Watching". It never blocks.
 - `pending` is a value. A pending line blocks `plan --out` and deploy for the dates it covers. `--as-of` sets the day. A pending line that starts later is listed under "Later".
 
@@ -103,7 +104,7 @@ billing.caregiver_share >= 60%
 | `unknown-rule` | The state sets a rule the base does not declare. This is a new kind of rule. |
 | `unknown-field` | A member has no such field. This is a new kind of rule. The message names the engine change to open. |
 | `wrong-type`, `unknown-member`, `out-of-range` | A value does not fit the type. |
-| `missing-source` | A set, a member with fields, or a dated, keyed or floor line has no source. |
+| `missing-source` | An explicit non-pending assignment needs a source in the selected `requireSource` mode and has none. |
 | `all-not-allowed` | A set uses `all`. |
 | `missing-rule` | A program has no value for a rule that has no default. |
 | `extends-state` | A state extends a state. |
@@ -131,4 +132,4 @@ Errors print as `file:line:col`, the source line, and a caret line under the exa
 }
 ```
 
-`engineMap` names the engine parts that read each rule. It fills the "Graph" line in the new-kind-of-rule error. The live graph that finds those parts from an org is not part of this package.
+`engineMap` is a manually configured list of engine parts per rule. It fills the "Graph (configured engineMap)" line in the new-kind-of-rule error. The live graph that finds those parts from an org is not part of this package.

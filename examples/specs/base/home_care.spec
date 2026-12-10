@@ -8,6 +8,7 @@ type Aggregator  = Sandata | HHAeXchange | AHCCCS | LaSRS
 type EvvModel    = open(aggregator: Aggregator)
                  | state_vendor(vendor: Vendor, alternates_allowed: Bool)
                  | payer_split(ffs: Vendor, managed_care: Vendor)
+                 | required(existing_and_change_of_ownership_by: Text, new_applications_from: Text)
                  | not_required(reason: live_in | daily_rate)
 type BillUnit    = day | quarter_hour | visit
 type Payer       = medicaid_ffs | medicaid_managed | mco(name: Text)

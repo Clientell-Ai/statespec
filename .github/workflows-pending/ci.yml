@@ -21,5 +21,11 @@ jobs:
       - run: npm run build
       - name: Smoke test the CLI
         run: |
-          node dist/cli.mjs check examples/specs || test $? -eq 1
-          node dist/cli.mjs scan examples/copy-org --json > /dev/null
+          check_status=0
+          check_output=$(node dist/cli.mjs check examples/specs 2>&1) || check_status=$?
+          test "$check_status" -eq 1
+          grep -F 'EvvModel.state_vendor has no field "attestation".' <<< "$check_output"
+          scan_status=0
+          scan_output=$(node dist/cli.mjs scan examples/copy-org) || scan_status=$?
+          test "$scan_status" -eq 0
+          grep -Fx 'Copy-debt score  87 / 100  (severe)' <<< "$scan_output"

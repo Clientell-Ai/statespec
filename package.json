@@ -12,7 +12,7 @@
     ".": { "types": "./dist/browser.d.ts", "import": "./dist/browser.mjs" },
     "./browser": { "types": "./dist/browser.d.ts", "import": "./dist/browser.mjs" }
   },
-  "files": ["dist", "docs", "examples", "README.md", "LICENSE"],
+  "files": ["dist", "docs", "examples", "README.md", "LICENSE", "THIRD_PARTY_NOTICES.md"],
   "engines": { "node": ">=18" },
   "scripts": {
     "build": "tsup",
