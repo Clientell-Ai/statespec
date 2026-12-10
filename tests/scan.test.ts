@@ -109,6 +109,14 @@ describe('token matching', () => {
     expect(names(['Intake_IN', 'Intake_GA'])).toEqual(['GA', 'IN']);
     expect(names(['Opt_IN_Helper', 'INTAKE_Service', 'Hospital_Service'])).toEqual([]);
   });
+  it.each([['TX', 'CA'], ['NC', 'VA']])('finds a two-state field family with ambiguous codes %s and %s', (a, b) => {
+    const report = scanMetadata([a, b].map((code) => ({
+      path: `objects/Example__c/fields/${code}_Training_Hours__c.field-meta.xml`,
+      content: '<CustomField><type>Number</type></CustomField>'
+    })));
+    expect(report.totals.statesDetected).toEqual([a, b].sort());
+    expect(report.totals.redundantCopies).toBe(1);
+  });
   it('does not interpret standalone clinical or business abbreviations in fields as states', () => {
     const fields = ['VA_Benefit', 'NH_Admit', 'CT_Scan', 'MI_History', 'MT_Visit', 'MO_Invoice', 'TX_Plan', 'SD_Calculation'];
     const r = scanMetadata(fields.map((name) => ({

@@ -121,9 +121,8 @@ export function scanMetadata(files: MetadataFile[], options: ScanOptions = {}): 
   for (const d of dets) {
     const fam = d.rawStem !== null ? buckets.get(`${d.comp.kind}|${d.comp.object}|${d.rawStem}`)! : [];
     const codes = new Set(fam.flatMap((x) => x.hits.map((h) => h.code)));
-    const strong = [...codes].some((c) => !AMBIGUOUS.has(c));
     for (const h of d.hits) {
-      const ok = !AMBIGUOUS.has(h.code) || h.text.length > 2 || d.testCodes.has(h.code) || (codes.size >= 2 && (strong || codes.size >= 3));
+      const ok = !AMBIGUOUS.has(h.code) || h.text.length > 2 || d.testCodes.has(h.code) || codes.size >= 2;
       if (ok && !d.accepted.some((a) => a.code === h.code)) d.accepted.push({ code: h.code, via: h.via });
     }
     d.state = d.accepted[0]?.code ?? (d.testCodes.size === 1 ? [...d.testCodes][0] : null);

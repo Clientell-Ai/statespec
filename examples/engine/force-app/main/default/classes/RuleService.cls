@@ -104,6 +104,7 @@ public with sharing class RuleService {
     }
 
     public static String getRaw(String stateCode, String programCode, String rulePath) {
-        return find(stateCode, programCode, rulePath, null, null).valueJson;
+        RuleResult result = find(stateCode, programCode, rulePath, null, null);
+        return result.found && !result.isPending ? result.valueJson : null;
     }
 }

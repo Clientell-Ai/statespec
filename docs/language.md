@@ -52,6 +52,8 @@ arg         = [ NAME ":" ] value         # positional first, then named
 
 Built in: `Money` (decimal, not negative), `Percent` (`60%`, from 0% to 100%), `Hours`, `Int`, `Decimal`, `Bool` (`yes` or `no`), `Text` (a string in double quotes).
 
+Dates are syntax for `from` and `until`, not a value type. The example `required(...)` deadlines are ISO date strings typed as `Text`; the compiler does not validate them as dates.
+
 Declared in the base:
 
 ```
@@ -132,4 +134,4 @@ Errors print as `file:line:col`, the source line, and a caret line under the exa
 }
 ```
 
-`engineMap` is a manually configured list of engine parts per rule. It fills the "Graph (configured engineMap)" line in the new-kind-of-rule error. The live graph that finds those parts from an org is not part of this package.
+`engineMap` is a manually configured list of engine parts per rule. It fills the `Graph (configured engineMap)` line when `check` or `plan` reports a new kind of rule. These are names from your config, not a live org graph or a list of changes the compiler will deploy.

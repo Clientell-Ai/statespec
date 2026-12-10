@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CustomMetadata xmlns="http://soap.sforce.com/2006/04/metadata" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:xsd="http://www.w3.org/2001/XMLSchema">
+    <label>Flow QA XQ Expired</label>
+    <protected>false</protected>
+    <values><field>State_Code__c</field><value xsi:type="xsd:string">XQ</value></values>
+    <values><field>Program_Code__c</field><value xsi:type="xsd:string">FLOW_QA</value></values>
+    <values><field>Rule_Path__c</field><value xsi:type="xsd:string">evv</value></values>
+    <values><field>Effective_To__c</field><value xsi:type="xsd:date">1999-12-31</value></values>
+    <values><field>Is_Pending__c</field><value xsi:type="xsd:boolean">false</value></values>
+    <values><field>Value_Type__c</field><value xsi:type="xsd:string">EvvModel</value></values>
+    <values><field>Value__c</field><value xsi:type="xsd:string">{"kind":"open","aggregator":"Sandata"}</value></values>
+</CustomMetadata>

@@ -56,6 +56,17 @@ private class RuleServiceTest {
     }
 
     @IsTest
+    static void rawDoesNotExposePendingValues() {
+        RuleService.useRecords(new List<State_Program_Rule__mdt>{
+            line('evv', '"unapproved"', null, null, null, true),
+            line('sample.rule', '"approved"', null, null, null, false)
+        });
+        System.assertEquals(null, RuleService.getRaw('ZZ', 'TST', 'evv'));
+        System.assertEquals(null, RuleService.getRaw('ZZ', 'TST', 'missing'));
+        System.assertEquals('"approved"', RuleService.getRaw('ZZ', 'TST', 'sample.rule'));
+    }
+
+    @IsTest
     static void invocableActionReturnsOneResultPerRequest() {
         RuleService.useRecords(new List<State_Program_Rule__mdt>{ line('evv', '"x"', null, null, null, false) });
         RuleService.RuleRequest q = new RuleService.RuleRequest();

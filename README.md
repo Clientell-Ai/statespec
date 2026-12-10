@@ -20,7 +20,7 @@ npx statespec plan specs/states/GA.spec --out force-app/main/default
 
 Needs Node 18 or later. No account, no org login, no runtime dependencies.
 
-Until the npm package is published, run the CLI from a clone: `npm install && npm run build && node dist/cli.mjs ...`.
+Until the npm package is published, run the CLI from a clone: `npm install && npm run build && node dist/cli.mjs ...`. To build from source, use Node 20.19+, 22.12+ or 24+ (supported even-numbered releases).
 
 ## The problem
 
@@ -228,14 +228,21 @@ The engine is ordinary Salesforce with one rule: nothing in it may know the name
 Platform facts that shape it:
 
 - Custom Metadata records deploy with your metadata, so rules move through sandboxes and live in source control.
-- Apex reads rules with one SOQL query, not `getAll()` or `getInstance()`, because those return only the first 255 characters of each field and would cut long `Value__c` text. A SOQL query on custom metadata that includes a long text area field counts toward the Apex SOQL limit. `RuleService` runs the query once per transaction, caches it in a static map and is also an `@InvocableMethod`.
-- A Get Records step on Custom Metadata in Flow counts as a query and Flow has no transaction cache. Keep the lookups in one entry point per object. The example checks for a second effective row before accepting an exemption. Missing, pending or conflicting rules leave EVV required.
-- Before-save flows cannot create, update or delete other records, call actions or run subflows. Keep the entry point to Get Records, Decision, Assignment and Loop.
+- Apex reads rules with one SOQL query, not `getAll()` or `getInstance()`, because those return only the first 255 characters of each field and would cut long `Value__c` text. A SOQL query on custom metadata that includes a long text area field counts toward the Apex SOQL limit. `RuleService` caches the query in a static map for the transaction and is also an `@InvocableMethod`. It takes the first effective match for a key, falling back to the first effective wildcard. The compiler rejects overlapping windows for the same rule and key. Unlike the Flow, `RuleService` does not reject overlapping metadata entered by hand. `getRaw` returns `null` for missing or pending rules.
+- The before-save example uses one bulkifiable Get Records step, filtered only by the fixed `Rule_Path__c = 'evv'`. It loops over that collection in memory, using each application's state and program and today's date. Both date bounds are inclusive. Only one effective, non-pending `not_required` rule can clear the flag. Missing, pending, malformed or overlapping rules and lookup faults leave EVV required.
+- There are no queries in the loop and no per-record lookup filters. Salesforce can share the lookup across a Flow bulk execution, but Flow has no transaction cache across separate trigger batches. The example uses a Flow because the collection only holds EVV rows and a before-save Flow cannot call invocable actions or subflows.
 - Apex cannot insert Custom Metadata with DML. That is why `plan --out` writes metadata files.
 - A production deploy with no Apex runs no tests by default. Pin `RunLocalTests` for spec deploys so the data-driven rule tests always run.
 - Keep rates that finance changes on a schedule in a custom object with effective dates, not in Custom Metadata.
 
 `plan --out` also writes one `State_Rule_Test__mdt` record per rule line. The single test class `RuleSpecTest` reads them and checks the deployed rule against the spec. A new state adds test data, not test classes.
+
+To test the active Flow in a disposable scratch org, run these commands from `examples/engine`. Do not deploy `test-fixtures` to a shared or production org.
+
+```bash
+sf project deploy start --source-dir force-app --source-dir test-fixtures --target-org <scratch-alias>
+sf apex run test --tests CaregiverApplicationFlowTest,RuleServiceTest --target-org <scratch-alias> --wait 10
+```
 
 ## Rules file for AI coding tools
 
