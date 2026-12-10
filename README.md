@@ -221,7 +221,7 @@ The engine is ordinary Salesforce with one rule: nothing in it may know the name
 Platform facts that shape it:
 
 - Custom Metadata records deploy with your metadata, so rules move through sandboxes and live in source control.
-- Apex reads Custom Metadata with `getAll()` and `getInstance()` and no SOQL query. `RuleService` caches `getAll()` in a static map and is also an `@InvocableMethod`.
+- Apex reads rules with one SOQL query, not `getAll()` or `getInstance()`, because those return only the first 255 characters of each field and would cut long `Value__c` text. A SOQL query on custom metadata that includes a long text area field counts toward the Apex SOQL limit. `RuleService` runs the query once per transaction, caches it in a static map and is also an `@InvocableMethod`.
 - A Get Records step on Custom Metadata in Flow counts as a query and Flow has no transaction cache. Keep that read in one place per object.
 - Before-save flows cannot create, update or delete other records, call actions or run subflows. Keep the entry point to Get Records, Decision, Assignment and Loop.
 - Apex cannot insert Custom Metadata with DML. That is why `plan --out` writes metadata files.

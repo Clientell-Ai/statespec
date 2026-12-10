@@ -8,7 +8,13 @@
 private class RuleSpecTest {
     @IsTest
     static void everyRuleRecordMatchesItsTestCase() {
-        List<State_Rule_Test__mdt> cases = State_Rule_Test__mdt.getAll().values();
+        List<State_Rule_Test__mdt> cases = [
+            SELECT DeveloperName, State_Code__c, Program_Code__c, Rule_Path__c, Key_JSON__c,
+                   On_Date__c, Expect_Pending__c, Expected_Value__c
+            FROM State_Rule_Test__mdt
+        ];
+        // Not getAll(): it truncates every field to 255 characters. This query includes a
+        // long text area field, so it counts toward the SOQL limit (one query per test).
         System.assert(!cases.isEmpty(), 'No State_Rule_Test__mdt records are deployed. The rule tests would pass without checking anything.');
         for (State_Rule_Test__mdt t : cases) {
             String label = t.State_Code__c + ' ' + t.Program_Code__c + ' ' + t.Rule_Path__c + ' ' + t.Key_JSON__c + ' ' + t.On_Date__c;

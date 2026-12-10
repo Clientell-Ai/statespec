@@ -1,8 +1,13 @@
 /**
  * The only way engine code reads state rules.
- * Rule records are custom metadata. getAll() costs no SOQL query, and the static
- * map below keeps it to one read per transaction. Nothing in this class knows the
- * name of a state. A state is data.
+ * Rule records are custom metadata. One SOQL query reads them, and the static map
+ * below keeps it to one query per transaction. getAll() and getInstance() are not
+ * used: they return only the first 255 characters of every field, which truncates
+ * Value__c (LongTextArea, 32768). Salesforce counts a SOQL query on custom metadata
+ * toward the Apex per-transaction SOQL limit (100) when the query includes a long
+ * text area field, as this one does. See "Custom Metadata Allocations and Usage
+ * Calculations" in Salesforce Help (custommetadatatypes_limits). Nothing in this
+ * class knows the name of a state. A state is data.
  *
  * Call from Apex: RuleService.find(state, program, 'billing.rate', '{"payer":"medicaid_ffs"}', visitDate)
  * Call from Flow: the "Get state rule" invocable action.
@@ -32,7 +37,13 @@ public with sharing class RuleService {
 
     private static Map<String, List<State_Program_Rule__mdt>> index() {
         if (byRule == null) {
-            useRecords(State_Program_Rule__mdt.getAll().values());
+            useRecords([
+                SELECT DeveloperName, State_Code__c, Program_Code__c, Rule_Path__c, Key_JSON__c,
+                       Effective_From__c, Effective_To__c, Is_Pending__c, Value__c, Value_Type__c,
+                       Comparator__c, Origin__c, Owner__c, Source__c, Source_Doc__c,
+                       Spec_Version__c, Watch_Doc__c
+                FROM State_Program_Rule__mdt
+            ]);
         }
         return byRule;
     }
