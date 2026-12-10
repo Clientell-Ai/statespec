@@ -7,20 +7,20 @@ Free companions: the [multi-state launch playbook](https://www.getclientell.com/
 ## Quickstart (30 seconds)
 
 ```bash
-npx statespec scan ./force-app
+npx github:Clientell-Ai/statespec scan ./force-app
 ```
 
 You get a copy-debt score from 0 to 100, the groups of components that are copies of each other, the values that differ between the copies, and a draft spec per state. Nothing is sent anywhere and nothing is changed.
 
 ```bash
-npx statespec init            # specs/base, a sample state, AGENTS.md, statespec.json
-npx statespec check
-npx statespec plan specs/states/GA.spec --out force-app/main/default
+npx github:Clientell-Ai/statespec init            # specs/base, a sample state, AGENTS.md, statespec.json
+npx github:Clientell-Ai/statespec check
+npx github:Clientell-Ai/statespec plan specs/states/GA.spec --out force-app/main/default
 ```
 
-Needs Node 18 or later. No account, no org login, no runtime dependencies.
+Needs Node 20.19+, 22.12+ or 24+. No account, no org login, no runtime dependencies.
 
-Until the npm package is published, run the CLI from a clone: `npm install && npm run build && node dist/cli.mjs ...`. To build from source, use Node 20.19+, 22.12+ or 24+ (supported even-numbered releases).
+The first run builds the CLI from GitHub, so it takes a minute. For repeated use, clone the repo and run `npm install`, then `node dist/cli.mjs ...`. To build from source, use Node 20.19+, 22.12+ or 24+ (supported even-numbered releases).
 
 ## The problem
 
@@ -316,7 +316,7 @@ Make state a field, not a record type. Keep one record type per real process dif
 A rule that is the same everywhere ends up in every copy. A change needs one edit per state and a missed edit shows up as a wrong decision in production. Copies also drift: after a year nobody can say how Georgia differs from Indiana without opening both flows. `statespec scan` lists the differences.
 
 **How do I find the copies I already have?**
-Run `npx statespec scan ./force-app`. It matches state codes in API names and labels with a strict token match, finds flows that test a state field, and compares flows by structure (element types, connectors, field references) so renamed copies still group together.
+Run `npx github:Clientell-Ai/statespec scan ./force-app`. It matches state codes in API names and labels with a strict token match, finds flows that test a state field, and compares flows by structure (element types, connectors, field references) so renamed copies still group together.
 
 **Does this replace flows and Apex?**
 No. The engine is ordinary flows and Apex. What changes is that the engine contains no state names. It reads each state's rules as data.

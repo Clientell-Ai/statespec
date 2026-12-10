@@ -4,27 +4,65 @@
   "description": "Keep state differences as typed spec files compiled into Salesforce Custom Metadata, instead of copying flows, fields and record types per state. Includes a copy-debt scanner.",
   "license": "Apache-2.0",
   "type": "module",
-  "bin": { "statespec": "dist/cli.mjs" },
+  "bin": {
+    "statespec": "dist/cli.mjs"
+  },
   "main": "./dist/browser.mjs",
   "module": "./dist/browser.mjs",
   "types": "./dist/browser.d.ts",
   "exports": {
-    ".": { "types": "./dist/browser.d.ts", "import": "./dist/browser.mjs" },
-    "./browser": { "types": "./dist/browser.d.ts", "import": "./dist/browser.mjs" }
+    ".": {
+      "types": "./dist/browser.d.ts",
+      "import": "./dist/browser.mjs"
+    },
+    "./browser": {
+      "types": "./dist/browser.d.ts",
+      "import": "./dist/browser.mjs"
+    }
   },
-  "files": ["dist", "docs", "examples", "README.md", "LICENSE", "THIRD_PARTY_NOTICES.md"],
-  "engines": { "node": ">=18" },
+  "files": [
+    "dist",
+    "docs",
+    "examples",
+    "README.md",
+    "LICENSE",
+    "THIRD_PARTY_NOTICES.md"
+  ],
+  "engines": {
+    "node": ">=18"
+  },
   "scripts": {
     "build": "tsup && node scripts/bundle-notices.mjs",
     "notices:generate": "tsup && node scripts/bundle-notices.mjs --write",
     "lint": "tsc --noEmit && node scripts/check-core-purity.mjs",
     "test": "vitest run",
-    "prepublishOnly": "npm run lint && npm test && npm run build"
+    "prepublishOnly": "npm run lint && npm test && npm run build",
+    "prepare": "npm run build"
   },
-  "keywords": ["salesforce", "sfdx", "custom-metadata", "multi-state", "healthcare", "medicaid", "flow", "technical-debt", "metadata-scanner", "dsl", "ai-coding", "agents-md", "claude-code", "cursor"],
-  "repository": { "type": "git", "url": "git+https://github.com/Clientell-Ai/statespec.git" },
+  "keywords": [
+    "salesforce",
+    "sfdx",
+    "custom-metadata",
+    "multi-state",
+    "healthcare",
+    "medicaid",
+    "flow",
+    "technical-debt",
+    "metadata-scanner",
+    "dsl",
+    "ai-coding",
+    "agents-md",
+    "claude-code",
+    "cursor"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Clientell-Ai/statespec.git"
+  },
   "homepage": "https://github.com/Clientell-Ai/statespec#readme",
-  "bugs": { "url": "https://github.com/Clientell-Ai/statespec/issues" },
+  "bugs": {
+    "url": "https://github.com/Clientell-Ai/statespec/issues"
+  },
   "devDependencies": {
     "@types/node": "^22.0.0",
     "fast-xml-parser": "^5.2.0",
