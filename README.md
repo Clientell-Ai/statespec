@@ -4,23 +4,25 @@ statespec keeps what differs between states in small typed spec files, one per s
 
 Free companions: the [multi-state launch playbook](https://www.getclientell.com/guides/salesforce-multi-state-launch) explains the method, and the [free browser scanner](https://www.getclientell.com/salesforce-tools/state-copy-scanner) runs the same scan in your browser. Your files stay on your machine.
 
-## Quickstart (30 seconds)
+## Quickstart
 
 ```bash
-npx github:Clientell-Ai/statespec scan ./force-app
+git clone https://github.com/Clientell-Ai/statespec && cd statespec
+npm install          # builds the CLI
+node dist/cli.mjs scan /path/to/your/force-app
 ```
 
 You get a copy-debt score from 0 to 100, the groups of components that are copies of each other, the values that differ between the copies, and a draft spec per state. Nothing is sent anywhere and nothing is changed.
 
 ```bash
-npx github:Clientell-Ai/statespec init            # specs/base, a sample state, AGENTS.md, statespec.json
-npx github:Clientell-Ai/statespec check
-npx github:Clientell-Ai/statespec plan specs/states/GA.spec --out force-app/main/default
+node dist/cli.mjs init            # specs/base, a sample state, AGENTS.md, statespec.json
+node dist/cli.mjs check
+node dist/cli.mjs plan specs/states/GA.spec --out force-app/main/default
 ```
 
 Needs Node 20.19+, 22.12+ or 24+. No account, no org login, no runtime dependencies.
 
-The first run builds the CLI from GitHub, so it takes a minute. For repeated use, clone the repo and run `npm install`, then `node dist/cli.mjs ...`. To build from source, use Node 20.19+, 22.12+ or 24+ (supported even-numbered releases).
+The npm package is not published yet. Until it is, run the CLI from a clone as shown above. To build from source, use Node 20.19+, 22.12+ or 24+ (supported even-numbered releases).
 
 ## The problem
 
@@ -316,7 +318,7 @@ Make state a field, not a record type. Keep one record type per real process dif
 A rule that is the same everywhere ends up in every copy. A change needs one edit per state and a missed edit shows up as a wrong decision in production. Copies also drift: after a year nobody can say how Georgia differs from Indiana without opening both flows. `statespec scan` lists the differences.
 
 **How do I find the copies I already have?**
-Run `npx github:Clientell-Ai/statespec scan ./force-app`. It matches state codes in API names and labels with a strict token match, finds flows that test a state field, and compares flows by structure (element types, connectors, field references) so renamed copies still group together.
+Run `node dist/cli.mjs scan ./force-app` from a clone. It matches state codes in API names and labels with a strict token match, finds flows that test a state field, and compares flows by structure (element types, connectors, field references) so renamed copies still group together.
 
 **Does this replace flows and Apex?**
 No. The engine is ordinary flows and Apex. What changes is that the engine contains no state names. It reads each state's rules as data.
