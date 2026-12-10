@@ -11,12 +11,13 @@ npm test         # vitest
 npm run build    # dist/browser.mjs and dist/cli.mjs
 ```
 
-Node 18 or later.
+Use Node 20.19+, 22.12+ or 24+ for development. The built CLI supports Node 18.
 
 ## Ground rules
 
 - `src/core` must run in a browser. No `node:` imports, no `fs`, no `path`. `npm run lint` fails if you add one. All file access lives in `src/cli`.
 - Zero runtime dependencies. The XML parser (`fast-xml-parser`) is bundled at build time, so it is a dev dependency.
+- `npm run build` checks `THIRD_PARTY_NOTICES.md` against the esbuild outputs. Run `npm run notices:generate` when the bundled dependencies change.
 - The scanner must stay deterministic. No dates, no random numbers, no ordering that depends on input order. A test shuffles the input and compares the output.
 - A scanner change needs a fixture. Add the smallest metadata that shows the case to `examples/copy-org` or to a test, and say what the scanner should and should not report.
 - A language change needs three things: a test in `tests/language.test.ts`, a line in `docs/language.md`, and an example when it is user-visible.

@@ -15,7 +15,8 @@
   "files": ["dist", "docs", "examples", "README.md", "LICENSE", "THIRD_PARTY_NOTICES.md"],
   "engines": { "node": ">=18" },
   "scripts": {
-    "build": "tsup",
+    "build": "tsup && node scripts/bundle-notices.mjs",
+    "notices:generate": "tsup && node scripts/bundle-notices.mjs --write",
     "lint": "tsc --noEmit && node scripts/check-core-purity.mjs",
     "test": "vitest run",
     "prepublishOnly": "npm run lint && npm test && npm run build"
@@ -29,6 +30,9 @@
     "fast-xml-parser": "^5.2.0",
     "tsup": "^8.5.0",
     "typescript": "^5.9.0",
-    "vitest": "^3.2.0"
+    "vitest": "^4.1.12"
+  },
+  "overrides": {
+    "esbuild": "^0.28.1"
   }
 }
