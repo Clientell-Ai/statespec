@@ -32,6 +32,8 @@ statespec splits the two things apart. What differs by state goes into a typed f
 
 ## The language in one example
 
+> The specs in `examples/` show the shape of real state rules. Rates, dates and document ids are illustrative unless a cited source says otherwise. Check your state manual and payer contracts before you use any value.
+
 The base file declares the kinds of rule every state must answer. Engineering owns it and it changes rarely.
 
 ```
