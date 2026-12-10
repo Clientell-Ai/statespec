@@ -1,0 +1,126 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Flow xmlns="http://soap.sforce.com/2006/04/metadata">
+    <apiVersion>62.0</apiVersion>
+    <description>Intake checks for Indiana. Copied from the last state.</description>
+    <label>Caregiver Intake - Indiana</label>
+    <processMetadataValues>
+        <name>BuilderType</name>
+        <value><stringValue>LightningFlowBuilder</stringValue></value>
+    </processMetadataValues>
+    <processType>AutoLaunchedFlow</processType>
+    <status>Active</status>
+    <assignments>
+        <name>Set_Needs_Training</name>
+        <label>Set Needs Training</label>
+    <locationX>176</locationX>
+    <locationY>480</locationY>
+        <assignmentItems>
+            <assignToReference>$Record.Status__c</assignToReference>
+            <operator>Assign</operator>
+            <value><stringValue>Needs Training</stringValue></value>
+        </assignmentItems>
+        <connector><targetReference>Update_Status</targetReference></connector>
+    </assignments>
+    <assignments>
+        <name>Set_Rejected</name>
+        <label>Set Rejected</label>
+    <locationX>216</locationX>
+    <locationY>360</locationY>
+        <assignmentItems>
+            <assignToReference>$Record.Status__c</assignToReference>
+            <operator>Assign</operator>
+            <value><stringValue>Rejected - Relationship</stringValue></value>
+        </assignmentItems>
+        <connector><targetReference>Update_Status</targetReference></connector>
+    </assignments>
+    <assignments>
+        <name>Set_Approved</name>
+        <label>Set Approved</label>
+    <locationX>176</locationX>
+    <locationY>480</locationY>
+        <assignmentItems>
+            <assignToReference>$Record.Status__c</assignToReference>
+            <operator>Assign</operator>
+            <value><stringValue>Approved</stringValue></value>
+        </assignmentItems>
+        <connector><targetReference>Update_Status</targetReference></connector>
+    </assignments>
+    <assignments>
+        <name>Log_Error</name>
+        <label>Log Error</label>
+    <locationX>196</locationX>
+    <locationY>600</locationY>
+        <assignmentItems>
+            <assignToReference>ErrorMessage</assignToReference>
+            <operator>Assign</operator>
+            <value><elementReference>$Flow.FaultMessage</elementReference></value>
+        </assignmentItems>
+    </assignments>
+    <decisions>
+        <name>Check_Training_Hours</name>
+        <label>Check Training</label>
+    <locationX>196</locationX>
+    <locationY>240</locationY>
+        <defaultConnector><targetReference>Set_Needs_Training</targetReference></defaultConnector>
+        <defaultConnectorLabel>Not Met</defaultConnectorLabel>
+        <rules>
+            <name>Training_Met</name>
+            <conditionLogic>and</conditionLogic>
+            <conditions>
+                <leftValueReference>$Record.IN_Training_Hours__c</leftValueReference>
+                <operator>GreaterThanOrEqualTo</operator>
+                <rightValue><numberValue>20.0</numberValue></rightValue>
+            </conditions>
+            <connector><targetReference>Check_Relationship</targetReference></connector>
+            <label>Training Met</label>
+        </rules>
+    </decisions>
+    <decisions>
+        <name>Check_Relationship</name>
+        <label>Check Relationship</label>
+    <locationX>196</locationX>
+    <locationY>960</locationY>
+        <defaultConnector><targetReference>Set_Approved</targetReference></defaultConnector>
+        <defaultConnectorLabel>Allowed</defaultConnectorLabel>
+        <rules>
+            <name>Excluded_Relationship</name>
+            <conditionLogic>and</conditionLogic>
+            <conditions>
+                <leftValueReference>$Record.Relationship__c</leftValueReference>
+                <operator>EqualTo</operator>
+                <rightValue><stringValue>spouse</stringValue></rightValue>
+            </conditions>
+            <connector><targetReference>Set_Rejected</targetReference></connector>
+            <label>Excluded Relationship</label>
+        </rules>
+    </decisions>
+    <recordUpdates>
+        <name>Update_Status</name>
+        <label>Update Status</label>
+    <locationX>216</locationX>
+    <locationY>1080</locationY>
+        <faultConnector><targetReference>Log_Error</targetReference></faultConnector>
+        <inputReference>$Record</inputReference>
+    </recordUpdates>
+    <start>
+        <locationX>50</locationX>
+        <locationY>0</locationY>
+        <connector><targetReference>Check_Training_Hours</targetReference></connector>
+        <filterLogic>and</filterLogic>
+        <filters>
+            <field>State__c</field>
+            <operator>EqualTo</operator>
+            <value><stringValue>IN</stringValue></value>
+        </filters>
+        <object>Caregiver_Application__c</object>
+        <recordTriggerType>CreateAndUpdate</recordTriggerType>
+        <triggerType>RecordAfterSave</triggerType>
+    </start>
+    <variables>
+        <name>ErrorMessage</name>
+        <dataType>String</dataType>
+        <isCollection>false</isCollection>
+        <isInput>false</isInput>
+        <isOutput>false</isOutput>
+    </variables>
+</Flow>

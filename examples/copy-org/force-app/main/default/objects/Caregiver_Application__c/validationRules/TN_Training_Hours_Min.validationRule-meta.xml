@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ValidationRule xmlns="http://soap.sforce.com/2006/04/metadata">
+    <fullName>TN_Training_Hours_Min</fullName>
+    <active>true</active>
+    <errorConditionFormula>AND(ISPICKVAL(State__c, "TN"), TN_Training_Hours__c &lt; 32)</errorConditionFormula>
+    <errorMessage>Tennessee caregivers need at least 32 training hours.</errorMessage>
+</ValidationRule>

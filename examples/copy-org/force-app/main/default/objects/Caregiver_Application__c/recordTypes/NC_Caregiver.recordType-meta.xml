@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<RecordType xmlns="http://soap.sforce.com/2006/04/metadata">
+    <fullName>NC_Caregiver</fullName>
+    <active>true</active>
+    <label>North Carolina Caregiver</label>
+    <picklistValues>
+        <picklist>Relationship__c</picklist>
+        <values>
+            <fullName>parent</fullName>
+            <default>false</default>
+        </values>
+        <values>
+            <fullName>child</fullName>
+            <default>false</default>
+        </values>
+        <values>
+            <fullName>sibling</fullName>
+            <default>false</default>
+        </values>
+        <values>
+            <fullName>grandchild</fullName>
+            <default>false</default>
+        </values>
+    </picklistValues>
+</RecordType>

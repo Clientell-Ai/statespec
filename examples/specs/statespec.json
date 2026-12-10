@@ -1,0 +1,8 @@
+{
+  "requireSource": "policy",
+  "engineMap": { "evv": ["EVV_Visit_Sync", "Provider_Onboarding"] },
+  "routes": [{ "rule": "evv", "label": "EVV route" }],
+  "credentialPrefix": "EVV",
+  "sharedObjects": ["Caregiver_Application__c", "Visit__c", "Authorization__c"],
+  "namingAllow": ["IN", "OR", "CO", "ME", "ID", "OK"]
+}

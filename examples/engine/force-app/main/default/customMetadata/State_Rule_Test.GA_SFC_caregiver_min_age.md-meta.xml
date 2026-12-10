@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CustomMetadata xmlns="http://soap.sforce.com/2006/04/metadata" xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+    <label>GA SFC caregiver.min_age</label>
+    <protected>false</protected>
+    <values>
+        <field>State_Code__c</field>
+        <value xsi:type="xsd:string">GA</value>
+    </values>
+    <values>
+        <field>Program_Code__c</field>
+        <value xsi:type="xsd:string">SFC</value>
+    </values>
+    <values>
+        <field>Rule_Path__c</field>
+        <value xsi:type="xsd:string">caregiver.min_age</value>
+    </values>
+    <values>
+        <field>Expected_Value__c</field>
+        <value xsi:type="xsd:string">18</value>
+    </values>
+    <values>
+        <field>Expect_Pending__c</field>
+        <value xsi:type="xsd:boolean">false</value>
+    </values>
+</CustomMetadata>

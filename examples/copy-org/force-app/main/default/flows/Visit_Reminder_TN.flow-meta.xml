@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Flow xmlns="http://soap.sforce.com/2006/04/metadata">
+    <apiVersion>62.0</apiVersion>
+    <label>Visit Reminder - Tennessee</label>
+    <processType>AutoLaunchedFlow</processType>
+    <status>Active</status>
+    <assignments>
+        <name>Set_Reminder_Hours</name>
+        <label>Set Reminder Hours</label>
+        <locationX>176</locationX>
+        <locationY>350</locationY>
+        <assignmentItems>
+            <assignToReference>$Record.Reminder_Hours__c</assignToReference>
+            <operator>Assign</operator>
+            <value><numberValue>48.0</numberValue></value>
+        </assignmentItems>
+        <connector><targetReference>Save_Visit</targetReference></connector>
+    </assignments>
+    <decisions>
+        <name>Is_Scheduled</name>
+        <label>Is Scheduled</label>
+        <locationX>176</locationX>
+        <locationY>200</locationY>
+        <defaultConnectorLabel>Other</defaultConnectorLabel>
+        <rules>
+            <name>Scheduled</name>
+            <conditionLogic>and</conditionLogic>
+            <conditions>
+                <leftValueReference>$Record.Status__c</leftValueReference>
+                <operator>EqualTo</operator>
+                <rightValue><stringValue>Scheduled</stringValue></rightValue>
+            </conditions>
+            <connector><targetReference>Set_Reminder_Hours</targetReference></connector>
+            <label>Scheduled</label>
+        </rules>
+    </decisions>
+    <recordUpdates>
+        <name>Save_Visit</name>
+        <label>Save Visit</label>
+        <locationX>176</locationX>
+        <locationY>500</locationY>
+        <inputReference>$Record</inputReference>
+    </recordUpdates>
+    <start>
+        <locationX>50</locationX>
+        <locationY>0</locationY>
+        <connector><targetReference>Is_Scheduled</targetReference></connector>
+        <filterLogic>and</filterLogic>
+        <filters>
+            <field>State__c</field>
+            <operator>EqualTo</operator>
+            <value><stringValue>TN</stringValue></value>
+        </filters>
+        <object>Visit__c</object>
+        <recordTriggerType>CreateAndUpdate</recordTriggerType>
+        <triggerType>RecordAfterSave</triggerType>
+    </start>
+</Flow>

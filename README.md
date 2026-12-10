@@ -1,0 +1,334 @@
+# statespec: launch new states on Salesforce without copying flows
+
+statespec keeps what differs between states in small typed spec files, one per state, and compiles them into Custom Metadata records that one set of flows and Apex reads at run time. It also scans a Salesforce repo for the copies you already have: per-state flows, record types, fields and validation rules, with the constants that drifted between them.
+
+Free companions: the [multi-state launch playbook](https://www.getclientell.com/guides/salesforce-multi-state-launch) explains the method, and the [free browser scanner](https://www.getclientell.com/salesforce-tools/state-copy-scanner) runs the same scan in your browser. Your files stay on your machine.
+
+## Quickstart (30 seconds)
+
+```bash
+npx statespec scan ./force-app
+```
+
+You get a copy-debt score from 0 to 100, the groups of components that are copies of each other, the values that differ between the copies, and a draft spec per state. Nothing is sent anywhere and nothing is changed.
+
+```bash
+npx statespec init            # specs/base, a sample state, AGENTS.md, statespec.json
+npx statespec check
+npx statespec plan specs/states/GA.spec --out force-app/main/default
+```
+
+Needs Node 18 or later. No account, no org login, no runtime dependencies.
+
+## The problem
+
+Most multi-state orgs launch a state by copying the last one. Each state gets its own record type, layout, intake flow and validation rules. A rule that is the same everywhere then lives in eight places. When it changes, someone edits eight flows and misses one. AI coding tools make each copy in minutes, and review does not get faster.
+
+statespec splits the two things apart. What differs by state goes into a typed file. How the platform works goes into an engine you build once. A new state then adds a file of rules and test data. It adds no flows, no Apex classes and no fields.
+
+## The language in one example
+
+The base file declares the kinds of rule every state must answer. Engineering owns it and it changes rarely.
+
+```
+spec base.home_care version 4
+
+type Relation = parent | child | spouse | sibling | grandchild | other_relative
+type Vendor   = Sandata | HHAeXchange | Tellus | CareBridge | LaSRS
+type EvvModel = open(aggregator: Aggregator)
+              | state_vendor(vendor: Vendor, alternates_allowed: Bool)
+              | payer_split(ffs: Vendor, managed_care: Vendor)
+              | not_required(reason: live_in | daily_rate)
+
+rule caregiver.paid_relations : set<Relation>  owner compliance
+rule caregiver.training_hours : Hours per year owner compliance default 20
+rule evv                      : EvvModel dated owner integrations
+rule billing.rate             : Money per billing.unit dated owner finance
+                                keyed by payer, tier
+rule billing.caregiver_share  : Percent floor owner finance
+```
+
+A state file sets values. Every value has a type, and a source where it matters.
+
+```
+state GA "Georgia" extends base.home_care
+
+program SFC "Structured Family Caregiving"
+  caregiver.paid_relations = {parent, child, sibling, grandchild, other_relative}
+      source doc("GA-SFC-program-rules")
+  evv = not_required(reason: live_in)
+      source doc("GA-DCH-EVV-FAQ")   watch doc("GA-DCH-notice-2026-04") owner integrations
+  billing.rate[payer: medicaid_ffs] = 110.39 per day   from 2026-01-01
+      source doc("GA-SFC-rate-notice")
+  billing.caregiver_share >= 60%
+      source doc("GA-SFC-program-rules")
+```
+
+Seven rules govern the language:
+
+1. Every value has a type. `billing.rate = "110"` fails. `state_vendor(Netsmart)` fails.
+2. Every value has a source and an owner. A value with no source cannot deploy.
+3. Sets are written out in full. There is no "everyone except", so a member added to the base never reaches a state by accident.
+4. A state sets values. It cannot invent a kind of rule. New kinds go into the base as an engine change.
+5. `pending` is a real value. It blocks the deploy for the dates it covers and names its owner.
+6. Dated rules keep their history. A rate change is a new line with `from`, not an edit. The compiler rejects overlaps and gaps.
+7. Keys and floors are explicit (`billing.rate[payer: mco("Plan A")]`, `>= 60%`). A state extends the base, never another state.
+
+The full grammar is in [docs/language.md](docs/language.md).
+
+## Commands
+
+Every command takes `--json`.
+
+### `statespec check [files]`
+
+Parses and type-checks specs. Errors show file, line, column and a caret.
+
+```
+LA.spec:11:54  evv = state_vendor(LaSRS, alternates_allowed: yes, attestation: required)
+                                                                  ^^^^^^^^^^^
+  EvvModel.state_vendor has no field "attestation".
+  This is a new kind of rule. A state file cannot add it.
+
+  Next    open an engine change "evv.attestation" (owner: integrations)
+  Graph   2 engine parts would read it: EVV_Visit_Sync, Provider_Onboarding
+          0 states set it today
+
+Pending  4 values block plan and deploy until set
+  AZ ALTCS  caregiver.training_hours (compliance)
+  AZ ALTCS  billing.rate[payer: medicaid_ffs] (finance)
+  PA PAS  billing.rate[payer: medicaid_ffs] (finance)
+  PA PAS  billing.rate[payer: mco("Plan A")] (finance)
+
+5 spec files checked: 1 error, 4 pending
+```
+
+The `Graph` line lists the engine parts you map to each rule in `engineMap` in `statespec.json`. See [docs/language.md](docs/language.md).
+
+### `statespec plan <state.spec> [--out <dir>] [--as-of YYYY-MM-DD]`
+
+Prints the deploy plan. With `--out` it writes the Custom Metadata type definitions (`State__mdt`, `State_Program_Rule__mdt`, `State_Rule_Test__mdt`) and one record per rule line in source format, ready for `sf project deploy start`. It writes nothing while values are pending. Exit code 2 means blocked.
+
+```
+Arizona · ALTCS Attendant Care · 24 rules (17 defaults, 7 set here)
+Changes to the org
+  +  1  state record            State__mdt.AZ
+  + 24  rule records            State_Program_Rule__mdt.AZ_ALTCS_*
+  +  1  EVV route               open(aggregator: AHCCCS)
+  +  1  named credential        EVV_AHCCCS_AZ (secret set by hand)
+  +  1  picklist value          State (global value set): AZ
+  +  1  public group            Care_Team_AZ
+  +  3  sharing rules           State__c = AZ on 3 objects
+  + 24  test cases              data-driven, one per rule
+     0  new flows · 0 new Apex · 0 new fields · 0 new record types
+Differs from nearest state (PA)
+  evv     PA  payer_split(ffs: Sandata, managed_care: HHAeXchange)
+          AZ  open(aggregator: AHCCCS)
+Blocked  2 rules pending: billing.rate (finance), caregiver.training_hours (compliance)
+         Owners to notify. Deploy waits until both are set.
+```
+
+The plan lists a few items that `--out` does not write yet: the picklist value, the public group, the sharing rules and the named credentials. Create those by hand or with your own pipeline. Secrets for named credentials are always set by hand.
+
+`--as-of` is the deploy date. A pending value that starts after that date does not block. Without it, the CLI uses today.
+
+### `statespec diff <a.spec> <b.spec>`
+
+A business-level diff of two states.
+
+```
+Georgia (GA) vs Pennsylvania (PA) · base.home_care v4 · 4 of 25 rule lines differ
+
+program SFC (GA) vs PAS (PA)
+  evv                                 GA  not_required(reason: live_in)
+                                      PA  payer_split(ffs: Sandata, managed_care: HHAeXchange)
+  billing.unit                        GA  day
+                                      PA  quarter_hour
+  billing.rate[payer: medicaid_ffs]   GA  110.39 per day from 2026-01-01
+                                      PA  pending
+  billing.rate[payer: mco("Plan A")]  GA  (none)
+                                      PA  pending
+```
+
+### `statespec scan <sfdx-dir>`
+
+Finds state copies in Salesforce metadata. Deterministic: the same files give the same report.
+
+```
+statespec scan · 31 files · 31 components · 4 states (GA, IN, NC, TN)
+
+Copy-debt score  87 / 100  (severe)
+  name coverage 30/30 · duplication 34/40 · state branching 17/20 · drift 6/10
+
+Totals
+  23 components carry a state in the name or label
+  6 of 7 flows are named for a state, 7 test a state field against a state value
+  4 record types, 3 validation rules and 3 fields are per state
+  8 copy groups, 15 redundant copies, 8 constants that differ between copies
+
+Copy groups (8)
+  g1  flow Caregiver_Intake_* · 4 members · 73% similar · drifted
+      Caregiver_Intake_GA, Caregiver_Intake_IN, Caregiver_Intake_NC, Caregiver_Intake_TN
+      Values that differ between the copies:
+        GA_Training_Hours__c       GA 40.0 · IN 20.0 · TN 32.0
+        Relationship__c            GA spouse · IN spouse · TN sibling
+      NC differs in structure: + decisions $Record.Background_Flag__c EqualTo ; + decisions $Record.Training_Hours__c GreaterThanOrEqualTo ; - decisions $Record.<ST>_Training_Hours__c GreaterThanOrEqualTo
+  g2  flow Visit_Reminder_* · 2 members · 100% similar · near-copy
+      Visit_Reminder_GA, Visit_Reminder_TN
+      Values that differ between the copies:
+        Reminder_Hours__c          GA 24.0 · TN 48.0
+  g3  validationRule *_Training_Hours_Min · 3 members · 100% similar · near-copy
+      GA_Training_Hours_Min, IN_Training_Hours_Min, TN_Training_Hours_Min
+      Values that differ between the copies:
+        errorMessage               GA Georgia caregivers need at least 40 training hours. · IN Indiana caregivers need at least 20 training hours. · TN Tennessee caregivers need at least 32 training hours.
+        GA_Training_Hours__c       GA 40 · IN 20 · TN 32
+  g4  recordType *_Caregiver · 4 members · 80% similar · drifted
+      GA_Caregiver, IN_Caregiver, NC_Caregiver, TN_Caregiver
+      TN differs in structure: + pv=Relationship__c:spouse ; - pv=Relationship__c:sibling
+  g5  field *_Training_Hours · 3 members · 100% similar · near-copy
+  ...
+```
+
+Options: `--draft-dir <dir>` writes the draft specs, `--allow IN,OR,CO` marks tokens that are words in your org, `--threshold 0.8` tunes flow similarity, `--fail-over 40` exits 1 above a score (for CI).
+
+### `statespec names <sfdx-dir>`
+
+Checks the engine rule "no state code in any component name, flow condition or Apex literal". Codes that are also ordinary words (`IN`, `OR`, `PA`, `CO`) are warnings. Put the ones that are words in your org into `namingAllow` in `statespec.json`.
+
+## How the scanner decides
+
+- **State tokens.** A code counts only as a whole two-letter capital token. `Caregiver_Intake_GA`, `GA_Training_Hours__c` and `GAIntake` match. `INTAKE`, `Lead_ID__c` and `Hospital` do not.
+- **Ambiguous codes.** `IN`, `OR`, `PA`, `CO`, `LA`, `ID` and a dozen more are also words. They count only when siblings back them up (`Intake_GA`, `Intake_TN`, `Intake_IN`), or when a state field is compared with that value.
+- **Flow copies.** Names, labels, locations and descriptions are dropped. Each flow becomes a set of element signatures and connector edges. Flows above the similarity threshold form a copy group. Same stem with a lower score is reported as drifted.
+- **Constants.** Literals are aligned across the copies. Where they differ, the scan lists them. A value that is just each copy's own state code is marked as a state selector and is not counted as a rule.
+- **Score.** `round(30*nameCoverage + 40*duplication + 20*stateBranching + 10*drift)`. The terms are in [docs/api.md](docs/api.md#copy-debt-score). Bands: 0 to 19 low, 20 to 39 moderate, 40 to 59 high, 60 and up severe.
+
+## The engine pattern
+
+The engine is ordinary Salesforce with one rule: nothing in it may know the name of a state. See [`examples/engine`](examples/engine).
+
+| Concern | Copy pattern | Engine pattern |
+| --- | --- | --- |
+| Automation | An intake flow per state | One entry point per object. Before-save flow reads the rule once and stamps flags. Apex reads `RuleService`. |
+| Fields | `GA_Training_Hours__c`, `TN_Training_Hours__c` | One field for the fact, one rule record for the requirement |
+| Record types | One per state | One per real process difference. State is a field. |
+| Validation | A rule per state | Only for rules true everywhere. State rules run in the entry point. |
+| EVV | A sync job per state | One interface, one adapter per vendor. The rule picks the adapter. |
+| Billing | Codes and rates in formulas | Rule records, dated, keyed by payer |
+| Access | Profiles cloned per state | Permission sets per job. Sharing rules on a stored `State__c` field to a public group per state. |
+| Naming | State codes in API names | None. State codes appear only in data. `statespec names` checks it. |
+
+Platform facts that shape it:
+
+- Custom Metadata records deploy with your metadata, so rules move through sandboxes and live in source control.
+- Apex reads Custom Metadata with `getAll()` and `getInstance()` and no SOQL query. `RuleService` caches `getAll()` in a static map and is also an `@InvocableMethod`.
+- A Get Records step on Custom Metadata in Flow counts as a query and Flow has no transaction cache. Keep that read in one place per object.
+- Before-save flows cannot create, update or delete other records, call actions or run subflows. Keep the entry point to Get Records, Decision, Assignment and Loop.
+- Apex cannot insert Custom Metadata with DML. That is why `plan --out` writes metadata files.
+- A production deploy with no Apex runs no tests by default. Pin `RunLocalTests` for spec deploys so the data-driven rule tests always run.
+- Keep rates that finance changes on a schedule in a custom object with effective dates, not in Custom Metadata.
+
+`plan --out` also writes one `State_Rule_Test__mdt` record per rule line. The single test class `RuleSpecTest` reads them and checks the deployed rule against the spec. A new state adds test data, not test classes.
+
+## Rules file for AI coding tools
+
+`statespec init` writes this to `AGENTS.md`. Put it where your tool reads instructions: `CLAUDE.md` for Claude Code, `AGENTS.md` for Codex, `.cursor/rules/` for Cursor, `.vibes/rules/` for Agentforce Vibes. Rules 3, 4 and 6 to 10 work today in any org.
+
+```markdown
+# Salesforce multi-state rules for AI tools
+
+## Before you write anything
+1. A state launch or state rule change is a change to specs/states/<STATE>.spec.
+   Do not create or edit flows, Apex, fields or record types for one state.
+2. If the change needs a value the base types do not allow, stop.
+   Write an engine change proposal in docs/engine-changes/. Do not work around it.
+3. Never copy a component from one state to make another.
+
+## When you change the engine
+4. No state code or state name in any API name, label, flow decision or Apex literal.
+5. Read state rules only through RuleService (Apex or invocable action) or the
+   object's single before-save Get Records on State_Program_Rule__mdt.
+6. One entry point per object: one trigger, or one record-triggered flow per context.
+   Add a subflow or a handler method, never a second trigger flow.
+7. Every Apex query and DML is bulk-safe. No SOQL or DML inside loops.
+8. Read records WITH USER_MODE. Read rule records in system mode through RuleService.
+9. Every flow element that can fail has a fault path to the shared error handler.
+10. No hardcoded IDs, picklist values or URLs. Check picklist values against the org.
+
+## Before you finish
+11. Run statespec check, sf code-analyzer run, and the tests for every touched rule.
+12. In the PR, list every rule touched and the source document for each change.
+13. If you cannot tell whether something is state-specific, ask. Do not guess.
+```
+
+Rule 3 matters most. Most copy-paste debt starts with a reasonable "start from the last state".
+
+## Fold the copies you already have
+
+1. Run `statespec scan` and read the copy groups.
+2. A group with the same structure and different constants is a rule. A group with a different structure is a real process difference, or a bug in one copy.
+3. Write the draft specs (`--draft-dir`). Every value is `pending` with `source "TODO"`, and the value seen in the copy is in a comment. Differences with no source are questions for compliance.
+4. Build the engine for the capability with the most copies. Run it next to the old copies and compare. Switch the state closest to the base first. Retire a copy once nothing depends on it.
+
+## Use it in a website or a worker
+
+The core has no Node imports. `dist/browser.mjs` exports `parseSpec`, `checkSpecs`, `planSpec`, `diffSpecs` and `scanMetadata`, with types. See [docs/api.md](docs/api.md).
+
+```ts
+import { scanMetadata } from 'statespec';
+const report = scanMetadata(files); // files: { path: string; content: string }[]
+```
+
+## Going further
+
+statespec works on repo metadata. A repo shows what exists. It does not show what the org runs. Four things sit outside this package:
+
+- **The live org graph.** Active flow versions, real usage, permissions, data shape and Setup-only changes, rebuilt after every deploy.
+- **The compiler in your pipeline.** Type checks resolved against the graph, impact plans and test generation, wired into your CI and your AI tools.
+- **Folding existing copies.** An element-by-element diff of every state's flows, rules and fields, turned into draft specs with the open questions marked for compliance.
+- **The engine build.** Done with your team, handed over with the specs, the rules file and the gates in place.
+
+Clientell AI builds the live org graph and the managed version of this. A free, read-only scan of your org covers what a repo cannot show: https://www.getclientell.com/free-salesforce-org-audit
+
+## FAQ
+
+**How do I handle state-specific rules in Salesforce without record types per state?**
+Make state a field, not a record type. Keep one record type per real process difference, such as pediatric versus adult. Put the state's requirements in Custom Metadata records keyed by state and program, and read them from one entry point per object. That is what `statespec plan` generates.
+
+**Why is copying a flow for each state a problem?**
+A rule that is the same everywhere ends up in every copy. A change needs one edit per state and a missed edit shows up as a wrong decision in production. Copies also drift: after a year nobody can say how Georgia differs from Indiana without opening both flows. `statespec scan` lists the differences.
+
+**How do I find the copies I already have?**
+Run `npx statespec scan ./force-app`. It matches state codes in API names and labels with a strict token match, finds flows that test a state field, and compares flows by structure (element types, connectors, field references) so renamed copies still group together.
+
+**Does this replace flows and Apex?**
+No. The engine is ordinary flows and Apex. What changes is that the engine contains no state names. It reads each state's rules as data.
+
+**Should state rules be Custom Metadata, Custom Settings or a custom object?**
+Policy rules that need review and should move with a release belong in Custom Metadata. Values that finance changes on a schedule, such as rates, belong in a custom object with effective dates and approvals. statespec generates Custom Metadata and supports dated lines so the shape carries over.
+
+**What if one state needs a step the others do not have?**
+That is a new kind of rule. The compiler rejects it in the state file and tells you to open an engine change. You build the step once, as a subflow chosen by a rule, and the next state that needs it sets the rule.
+
+**Can I run this on Salesforce DX source format?**
+Yes. `scan` reads the source format (`force-app/main/default/...`). The older Metadata API names (`.flow`, `.object`) work too.
+
+**Is it safe to point an AI tool at the spec files?**
+That is the idea. A spec is a few dozen typed lines, and the compiler rejects wrong types, unknown rules and missing sources before anything deploys. The compiler cannot tell a wrong rate from a right one, which is why every value carries a source and the rule diff goes to a person.
+
+**Do you read my data?**
+No. `scan` reads metadata files you point it at. It makes no network calls.
+
+## Repository layout
+
+```
+src/core        parser, checker, planner, diff, scanner. No Node imports.
+src/cli         the statespec command
+src/browser.ts  entry for dist/browser.mjs
+examples/specs  base.home_care, GA, PA, AZ (blocks on pending), LA (fails on a new kind of rule)
+examples/copy-org   a synthetic copy-per-state SFDX project to scan
+examples/engine     Custom Metadata types, RuleService, tests, a before-save flow
+docs            language reference and browser API
+```
+
+Contributing: [CONTRIBUTING.md](CONTRIBUTING.md). License: Apache-2.0. Spec values in the examples follow public program pages as of December 2026 and show the shape of a spec. They are not billing guidance.
