@@ -24,6 +24,8 @@ Needs Node 20.19+, 22.12+ or 24+. No account, no org login, no runtime dependenc
 
 The npm package is not published yet. Until it is, run the CLI from a clone as shown above. To build from source, use Node 20.19+, 22.12+ or 24+ (supported even-numbered releases).
 
+From another project, replace `dist/cli.mjs` with the full path to your clone's CLI, for example `node "/path/to/statespec/dist/cli.mjs" check`. The CLI prints follow-up commands for POSIX shells with that path filled in. If you prefer a global `statespec` command, run `npm link` from the installed clone and make sure npm's global bin directory is on your `PATH`. Linking is optional.
+
 ## The problem
 
 Most multi-state orgs launch a state by copying the last one. Each state gets its own record type, layout, intake flow and validation rules. A rule that is the same everywhere then lives in eight places. When it changes, someone edits eight flows and misses one. AI coding tools make each copy in minutes, and review does not get faster.
@@ -89,7 +91,7 @@ The full grammar is in [docs/language.md](docs/language.md).
 
 Every command takes `--json`.
 
-### `statespec check [files]`
+### `node dist/cli.mjs check [files]`
 
 Parses and type-checks specs. Errors show file, line, column and a caret.
 
@@ -114,7 +116,7 @@ Pending  4 values block plan and deploy until set
 
 The `Graph (configured engineMap)` line is based on your `statespec.json`, not live org data. See [docs/language.md](docs/language.md).
 
-### `statespec plan <state.spec> [--out <dir>] [--as-of YYYY-MM-DD]`
+### `node dist/cli.mjs plan <state.spec> [--out <dir>] [--as-of YYYY-MM-DD]`
 
 Prints the deploy plan. With `--out` it writes the Custom Metadata type definitions (`State__mdt`, `State_Program_Rule__mdt`, `State_Rule_Test__mdt`) and one record per rule line in source format, ready for `sf project deploy start`. It writes nothing while values are pending. Exit code 2 means blocked.
 
@@ -141,7 +143,7 @@ Blocked  2 rules pending: billing.rate (finance), caregiver.training_hours (comp
 
 `--as-of` is the deploy date. A pending value that starts after that date does not block. Without it, the CLI uses today.
 
-### `statespec diff <a.spec> <b.spec>`
+### `node dist/cli.mjs diff <a.spec> <b.spec>`
 
 A business-level diff of two states.
 
@@ -159,9 +161,9 @@ program SFC (GA) vs PAS (PA)
                                       PA  pending
 ```
 
-### `statespec scan <sfdx-dir>`
+### `node dist/cli.mjs scan <sfdx-dir>`
 
-Finds state copies in Salesforce metadata and reports how many files it recognized or skipped. It exits 1 without a score when it recognizes no metadata. The same files give the same report.
+Finds state copies in Salesforce metadata and reports how many files it recognized or skipped. It exits 1 without a score when it recognizes no metadata. The same files give the same score and findings.
 
 ```
 statespec scan · 34 files · 31 components · 4 states (GA, IN, NC, TN)
@@ -202,7 +204,7 @@ Copy groups (8)
 
 Options: `--draft-dir <dir>` writes the draft specs, `--allow IN,OR,CO` marks tokens that are words in your org, `--threshold 0.8` tunes flow similarity, `--fail-over 40` exits 1 above a score (for CI).
 
-### `statespec names <sfdx-dir>`
+### `node dist/cli.mjs names <sfdx-dir>`
 
 Checks the engine rule "no state code in any component name, flow condition or Apex literal". Codes that are also ordinary words (`IN`, `OR`, `PA`, `CO`) are warnings. Put the ones that are words in your org into `namingAllow` in `statespec.json`.
 
@@ -227,7 +229,7 @@ The engine is ordinary Salesforce with one rule: nothing in it may know the name
 | EVV | A sync job per state | One interface, one adapter per vendor. The rule picks the adapter. |
 | Billing | Codes and rates in formulas | Rule records, dated, keyed by payer |
 | Access | Profiles cloned per state | Permission sets per job. Sharing rules on a stored `State__c` field to a public group per state. |
-| Naming | State codes in API names | None. State codes appear only in data. `statespec names` checks it. |
+| Naming | State codes in API names | None. State codes appear only in data. The `names` command checks it. |
 
 Platform facts that shape it:
 
@@ -250,7 +252,7 @@ sf apex run test --tests CaregiverApplicationFlowTest,RuleServiceTest --target-o
 
 ## Rules file for AI coding tools
 
-`statespec init` writes this to `AGENTS.md`. Put it where your tool reads instructions: `CLAUDE.md` for Claude Code, `AGENTS.md` for Codex, `.cursor/rules/` for Cursor, `.vibes/rules/` for Agentforce Vibes. Rules 3, 4 and 6 to 10 work today in any org.
+`node dist/cli.mjs init` writes this to `AGENTS.md`. Put it where your tool reads instructions: `CLAUDE.md` for Claude Code, `AGENTS.md` for Codex, `.cursor/rules/` for Cursor, `.vibes/rules/` for Agentforce Vibes. Rules 3, 4 and 6 to 10 work today in any org.
 
 ```markdown
 # Salesforce multi-state rules for AI tools
@@ -274,7 +276,9 @@ sf apex run test --tests CaregiverApplicationFlowTest,RuleServiceTest --target-o
 10. No hardcoded IDs, picklist values or URLs. Check picklist values against the org.
 
 ## Before you finish
-11. Run statespec check, sf code-analyzer run, and the tests for every touched rule.
+11. From this project, run `node "/path/to/statespec/dist/cli.mjs" check` (use the
+    path to your installed statespec clone), `sf code-analyzer run`, and the tests
+    for every touched rule.
 12. In the PR, list every rule touched and the source document for each change.
 13. If you cannot tell whether something is state-specific, ask. Do not guess.
 14. Never put production data, PHI, or patient or caregiver records in specs,
@@ -286,7 +290,7 @@ Rule 3 matters most. Most copy-paste debt starts with a reasonable "start from t
 
 ## Fold the copies you already have
 
-1. Run `statespec scan` and read the copy groups.
+1. Run `node dist/cli.mjs scan /path/to/your/force-app` from the clone and read the copy groups.
 2. A group with the same structure and different constants is a rule. A group with a different structure is a real process difference, or a bug in one copy.
 3. Write the draft specs (`--draft-dir`). Every value is `pending` with `source "TODO"`, and the value seen in the copy is in a comment. Differences with no source are questions for compliance.
 4. Build the engine for the capability with the most copies. Run it next to the old copies and compare. Switch the state closest to the base first. Retire a copy once nothing depends on it.
@@ -314,10 +318,10 @@ Clientell AI builds the live org graph and the managed version of this. The free
 ## FAQ
 
 **How do I handle state-specific rules in Salesforce without record types per state?**
-Make state a field, not a record type. Keep one record type per real process difference, such as pediatric versus adult. Put the state's requirements in Custom Metadata records keyed by state and program, and read them from one entry point per object. That is what `statespec plan` generates.
+Make state a field, not a record type. Keep one record type per real process difference, such as pediatric versus adult. Put the state's requirements in Custom Metadata records keyed by state and program, and read them from one entry point per object. The `plan` command generates those records.
 
 **Why is copying a flow for each state a problem?**
-A rule that is the same everywhere ends up in every copy. A change needs one edit per state and a missed edit shows up as a wrong decision in production. Copies also drift: after a year nobody can say how Georgia differs from Indiana without opening both flows. `statespec scan` lists the differences.
+A rule that is the same everywhere ends up in every copy. A change needs one edit per state and a missed edit shows up as a wrong decision in production. Copies also drift: after a year nobody can say how Georgia differs from Indiana without opening both flows. The `scan` command lists the differences.
 
 **How do I find the copies I already have?**
 Run `node dist/cli.mjs scan ./force-app` from a clone. It matches state codes in API names and labels with a strict token match, finds flows that test a state field, and compares flows by structure (element types, connectors, field references) so renamed copies still group together.

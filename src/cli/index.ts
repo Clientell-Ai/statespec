@@ -1,11 +1,14 @@
 import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, relative, resolve, sep } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { checkNaming, checkSpecs, diffSpecs, formatDiagnostics, formatScanReport, planSpec, scanMetadata } from '../core/index';
 import type { PlanOptions, SpecFile } from '../core/index';
 import { classify } from '../core/scan/components';
 import { templates } from './templates';
 
 const VERSION = '0.1.0';
+const shellArg = (value: string) => `'${value.replaceAll("'", "'\\''")}'`;
+const CLI = `node ${shellArg(fileURLToPath(import.meta.url))}`;
 const SKIP_DIRS = new Set(['node_modules', '.git', '.sfdx', '.sf', 'dist', '.vscode']);
 const META_RE = /\.(flow-meta\.xml|flow|object-meta\.xml|object|field-meta\.xml|recordType-meta\.xml|validationRule-meta\.xml|layout-meta\.xml|layout|permissionset-meta\.xml|permissionset|profile-meta\.xml|profile|cls|trigger|flexipage-meta\.xml|report-meta\.xml|permissionsetgroup-meta\.xml|quickAction-meta\.xml|sharingRules-meta\.xml|reportType-meta\.xml|approvalProcess-meta\.xml|workflow-meta\.xml)$/;
 
@@ -13,12 +16,15 @@ const HELP = `statespec ${VERSION}
 Keep state differences as typed spec files. Scan a Salesforce repo for state copies.
 
 Usage
-  statespec init [dir]                      scaffold specs/, AGENTS.md and statespec.json
-  statespec check [files...]                parse and type-check spec files
-  statespec plan <state.spec> [--out dir]   print the deploy plan, optionally write Custom Metadata
-  statespec diff <a.spec> <b.spec>          business-level diff of two states
-  statespec scan <sfdx-dir>                 find state copies in Salesforce metadata
-  statespec names <sfdx-dir>                check that engine names hold no state code
+  ${CLI} <command> [options]
+
+Commands
+  init [dir]                       scaffold specs/, AGENTS.md and statespec.json
+  check [files...]                 parse and type-check spec files
+  plan <state.spec> [--out dir]    print the deploy plan, optionally write Custom Metadata
+  diff <a.spec> <b.spec>           business-level diff of two states
+  scan <sfdx-dir>                  find state copies in Salesforce metadata
+  names <sfdx-dir>                 check that engine names hold no state code
 
 Options
   --json                 machine-readable output on every command
@@ -94,7 +100,7 @@ function cmdInit(pos: string[], json: boolean): number {
     mkdirSync(dirname(p), { recursive: true }); writeFileSync(p, content); wrote.push(rel);
   }
   if (json) jsonOut({ dir, wrote, skipped });
-  else { for (const w of wrote) out(`  wrote   ${w}`); for (const s of skipped) out(`  exists  ${s} (left as is)`); out('\nNext: statespec check && statespec plan specs/states/GA.spec'); }
+  else { for (const w of wrote) out(`  wrote   ${w}`); for (const s of skipped) out(`  exists  ${s} (left as is)`); out(`\nNext: ${CLI} check ${shellArg(dir)} && ${CLI} plan ${shellArg(join(dir, 'specs/states/GA.spec'))}`); }
   return 0;
 }
 
@@ -127,7 +133,7 @@ function cmdCheck(pos: string[], flags: Record<string, string | boolean>): numbe
 }
 
 function cmdPlan(pos: string[], flags: Record<string, string | boolean>): number {
-  if (!pos[0]) { err('Usage: statespec plan <state.spec> [--out dir]'); return 1; }
+  if (!pos[0]) { err(`Usage: ${CLI} plan <state.spec> [--out dir]`); return 1; }
   const proj = loadProject(pos[0]);
   const target = relative(process.cwd(), resolve(pos[0]));
   const asOf = typeof flags['as-of'] === 'string' && flags['as-of'] ? (flags['as-of'] as string) : today();
@@ -145,7 +151,7 @@ function cmdPlan(pos: string[], flags: Record<string, string | boolean>): number
 }
 
 function cmdDiff(pos: string[], flags: Record<string, string | boolean>): number {
-  if (pos.length < 2) { err('Usage: statespec diff <a.spec> <b.spec>'); return 1; }
+  if (pos.length < 2) { err(`Usage: ${CLI} diff <a.spec> <b.spec>`); return 1; }
   const proj = loadProject(pos[0]);
   const res = diffSpecs(proj.files, relative(process.cwd(), resolve(pos[0])), relative(process.cwd(), resolve(pos[1])), proj.config);
   if (flags.json) jsonOut(res); else out(res.text);
@@ -158,13 +164,13 @@ function loadMetadata(dir: string) {
 }
 
 function cmdScan(pos: string[], flags: Record<string, string | boolean>): number {
-  if (!pos[0] || !existsSync(pos[0])) { err('Usage: statespec scan <sfdx-project-dir>'); return 1; }
+  if (!pos[0] || !existsSync(pos[0])) { err(`Usage: ${CLI} scan <sfdx-project-dir>`); return 1; }
   const threshold = typeof flags.threshold === 'string' ? Number(flags.threshold) : undefined;
   if (threshold !== undefined && (flags.threshold === '' || !(threshold >= 0 && threshold <= 1))) { err(`--threshold must be a number from 0 to 1, got "${flags.threshold}"`); return 1; }
   const lim = typeof flags['fail-over'] === 'string' ? Number(flags['fail-over']) : null;
   if (lim !== null && (flags['fail-over'] === '' || Number.isNaN(lim))) { err(`--fail-over must be a number from 0 to 100, got "${flags['fail-over']}"`); return 1; }
   const root = resolve(pos[0]);
-  if (!statSync(root).isDirectory()) { err('Usage: statespec scan <sfdx-project-dir>'); return 1; }
+  if (!statSync(root).isDirectory()) { err(`Usage: ${CLI} scan <sfdx-project-dir>`); return 1; }
   const files = walk(root, () => true).map((f) => ({
     path: relative(root, f).split(sep).join('/'),
     content: classify(f) && statSync(f).size < 8_000_000 ? readFileSync(f, 'utf8') : null
@@ -176,12 +182,22 @@ function cmdScan(pos: string[], flags: Record<string, string | boolean>): number
   if (report.score && typeof flags['draft-dir'] === 'string') {
     for (const f of [report.drafts.base, ...report.drafts.states]) { const p = join(resolve(flags['draft-dir'] as string), f.path); mkdirSync(dirname(p), { recursive: true }); writeFileSync(p, f.content); }
   }
-  if (flags.json) jsonOut(report); else out(formatScanReport(report));
+  if (flags.json) jsonOut(report);
+  else {
+    out(formatScanReport(report));
+    if (report.score && typeof flags['draft-dir'] !== 'string') {
+      const options = ['allow', 'threshold'].flatMap((key) => {
+        const value = flags[key];
+        return typeof value === 'string' ? [` --${key} ${shellArg(value)}`] : [];
+      }).join('');
+      out(`\nWrite draft specs: ${CLI} scan ${shellArg(root)}${options} --draft-dir ./draft-specs`);
+    }
+  }
   return !report.score || (lim !== null && report.score.value > lim) ? 1 : 0;
 }
 
 function cmdNames(pos: string[], flags: Record<string, string | boolean>): number {
-  if (!pos[0] || !existsSync(pos[0])) { err('Usage: statespec names <sfdx-project-dir>'); return 1; }
+  if (!pos[0] || !existsSync(pos[0])) { err(`Usage: ${CLI} names <sfdx-project-dir>`); return 1; }
   const cfgDir = findConfigDir(pos[0]);
   const cfg = cfgDir ? JSON.parse(readFileSync(join(cfgDir, 'statespec.json'), 'utf8')) : {};
   const allow = typeof flags.allow === 'string' ? (flags.allow as string).split(',').filter(Boolean) : cfg.namingAllow;
@@ -209,7 +225,7 @@ function main(): number {
       case 'diff': return cmdDiff(pos, flags);
       case 'scan': return cmdScan(pos, flags);
       case 'names': return cmdNames(pos, flags);
-      default: err(`Unknown command "${cmd}". Run statespec --help.`); return 1;
+      default: err(`Unknown command "${cmd}". Run ${CLI} --help.`); return 1;
     }
   } catch (e) { err(`statespec: ${(e as Error).message}`); return 1; }
 }
