@@ -24,7 +24,7 @@ diffSpecs(files: SpecFile[], a: string, b: string, options?: CheckOptions): Diff
 scanMetadata(files: MetadataFile[], options?: ScanOptions): ScanReport
 ```
 
-Helpers: `formatScanReport(report, topFindings?)`, `formatDiagnostic(d)`, `formatDiagnostics(ds)`, `checkNaming(files, options?)`, `valueJson(v)`, and the constant `SCORE_FORMULA`.
+Helpers: `formatScanReport(report, topFindings?)`, `formatDiagnostic(d)`, `formatDiagnostics(ds)`, `checkNaming(files, options?)`, `valueJson(v)`, and the constant `SCORE_FORMULA`. `formatScanReport` returns plain text without CLI commands.
 
 ## scanMetadata
 

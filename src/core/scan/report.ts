@@ -40,7 +40,7 @@ export function formatScanReport(r: ScanReport, topFindings = 10): string {
     r.findings.slice(0, topFindings).forEach((f, i) => L.push(`  ${i + 1}. [${f.severity}] ${f.title}`, `     ${f.detail}`));
     L.push('');
   }
-  L.push(`Draft specs  ${r.drafts.states.length} state file${r.drafts.states.length === 1 ? '' : 's'} plus a draft base. Write them with: statespec scan <dir> --draft-dir <dir>`);
+  L.push(`Draft specs  ${r.drafts.states.length} state file${r.drafts.states.length === 1 ? '' : 's'} plus a draft base.`);
   L.push('', r.limits.text);
   for (const i of r.limits.items) L.push(`  - ${i}`);
   L.push(`  The free Salesforce Health Check covers these and asks before changing anything in production: ${r.limits.url}`);

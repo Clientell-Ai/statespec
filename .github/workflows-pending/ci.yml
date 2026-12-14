@@ -33,3 +33,4 @@ jobs:
           scan_output=$(node dist/cli.mjs scan examples/copy-org) || scan_status=$?
           test "$scan_status" -eq 0
           grep -Fx 'Copy-debt score  87 / 100  (severe)' <<< "$scan_output"
+      - run: node scripts/smoke-cli-handoff.mjs
